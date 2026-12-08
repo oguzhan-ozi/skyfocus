@@ -1,0 +1,11 @@
+{
+  "name": "@skyfocus/flight-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "geographiclib-geodesic": "^2.2.0"
+  }
+}

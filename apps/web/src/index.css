@@ -1,0 +1,96 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+:root {
+  --sf-bg: #0b1220;
+  --sf-amber: #ffb547;
+  --sf-ice: #e6f0ff;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--sf-bg);
+  color: var(--sf-ice);
+  font-family: var(--font-sans);
+}
+
+/* Split-flap board: each character flips in once, staggered by --i (spec §9). */
+.flap {
+  display: inline-block;
+  animation: flap 0.36s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+  transform-origin: 50% 50%;
+}
+@keyframes flap {
+  0% {
+    transform: rotateX(90deg);
+    opacity: 0.2;
+  }
+  60% {
+    transform: rotateX(-12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateX(0);
+  }
+}
+
+/* Boarding pass scan line. */
+.scan::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    #ffb54755 48%,
+    #ffb547 50%,
+    #ffb54755 52%,
+    transparent 100%
+  );
+  background-size: 100% 300%;
+  animation: scan 1.4s ease-in-out 2;
+  pointer-events: none;
+}
+@keyframes scan {
+  from {
+    background-position: 0 100%;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Passport stamp lands with a thump. */
+.stamp-in {
+  animation: stamp 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) 0.3s both;
+}
+@keyframes stamp {
+  from {
+    transform: scale(2.4) rotate(var(--rot, -8deg));
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(var(--rot, -8deg));
+    opacity: 1;
+  }
+}
+
+.fade-ui {
+  transition: opacity 0.6s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flap,
+  .stamp-in,
+  .scan::after {
+    animation: none;
+  }
+  .fade-ui {
+    transition: none;
+  }
+}

@@ -1,0 +1,15 @@
+node_modules
+dist
+dev-dist
+data/raw/*
+!data/raw/.gitkeep
+.netlify
+*.log
+.env*
+playwright-report
+test-results
+stats.html
+bun.lock
+
+# Local session notes (not for the repo)
+claude_yapılanlar.md

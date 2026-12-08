@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { lightingFor } from './lighting';
+
+describe('lightingFor', () => {
+  it('full day and full night', () => {
+    const noon = lightingFor(60);
+    expect(noon.day).toBe(1);
+    expect(noon.sky.sky).toBe('#2a5ea8');
+    expect(noon.shadeOpacity).toBe(0);
+    expect(noon.cityLightsOpacity).toBe(0);
+    const night = lightingFor(-30);
+    expect(night.day).toBe(0);
+    expect(night.sky.sky).toBe('#03060f');
+    expect(night.satelliteBrightness).toBeCloseTo(0.12);
+    expect(night.cityLightsOpacity).toBeCloseTo(0.9);
+  });
+
+  it('changes smoothly through twilight, with a warm horizon at sunset', () => {
+    let prev = lightingFor(-12).day;
+    for (let a = -11; a <= 10; a++) {
+      const d = lightingFor(a).day;
+      expect(d).toBeGreaterThanOrEqual(prev);
+      expect(d - prev).toBeLessThan(0.15);
+      prev = d;
+    }
+    const [r, , b] = [1, 3, 5].map((i) => parseInt(lightingFor(0).sky.horizon.slice(i, i + 2), 16));
+    expect(r).toBeGreaterThan(b ?? 0);
+  });
+});

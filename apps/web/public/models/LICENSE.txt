@@ -1,0 +1,18 @@
+Aircraft models in this folder
+==============================
+
+a320.glb  <- A320_nologo.glb
+b737.glb  <- B737_nologo.glb
+b787.glb  <- B787_nologo.glb
+
+Source:  amvlab 3d Aircraft Models, https://github.com/amvlab/aircraft-models
+         (logo-free "_nologo" variants, downloaded 2026-12-04)
+Author:  amvlab
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+         https://creativecommons.org/licenses/by/4.0/
+
+Changes: files renamed only; the bytes are unmodified. At runtime SkyFocus rotates
+the models and scales them to each aircraft type's length (the A320 shape is also
+used, scaled, for the A321neo and ATR 72).
+
+No endorsement by amvlab is implied.

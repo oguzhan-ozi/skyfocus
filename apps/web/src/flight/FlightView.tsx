@@ -1,0 +1,498 @@
+import {
+  blendSamples,
+  holdingSample,
+  sampleAt,
+  type FlightPlan,
+  type FlightSample,
+} from '@skyfocus/flight-core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  holdElapsedSec,
+  isPaused,
+  MAX_PAUSE_MS,
+  pause,
+  planTime,
+  resume,
+  setRate,
+  type FlightClock,
+} from '../session/clock';
+import { getSetting, setSetting } from '../session/db';
+import { createFlightMap, type CameraOffset, type FlightMap, type Imagery } from '../map/flightMap';
+import { CAMERA_LABEL, CAMERA_MODES, type CameraMode } from '../map/cameraModes';
+import { progressPath, routeLine } from '../map/route';
+import type { LiveStatus, LiveTracker } from '../live/tracker';
+import { altitudeLabel, formatRemaining, PHASE_TR, seatbeltOn } from './labels';
+
+const SPEEDS = [1, 10, 50, 100, 200];
+/** Sim seconds to fly from the hold back onto the planned track after resuming. */
+const HOLD_EXIT_SEC = 45;
+
+interface Props {
+  plan: FlightPlan;
+  title: string;
+  clock: FlightClock;
+  debug: boolean;
+  fpsCap: number;
+  onClockChange: (c: FlightClock) => void;
+  onArrive: () => void;
+  onCancel: () => void;
+  /** Focus goal from the boarding pass. */
+  goal?: string;
+  /** Boarding: start far out and zoom in on the aircraft (spec §6.1-6). */
+  intro?: boolean;
+  /** Mode B: positions and the ETA come from a real aircraft instead of plan + clock. */
+  live?: LiveView;
+}
+
+export interface LiveView {
+  tracker: LiveTracker;
+  callsign: string;
+  onBreak: boolean;
+  onToggleBreak: () => void;
+}
+
+const INTRO_MS = 3500;
+/** Debug only: `&time=2026-12-04T20:00Z` shows the sky of that moment (night screenshots). */
+const debugTime = new URLSearchParams(location.search).get('time');
+const sunOffsetMs =
+  debugTime && Number.isFinite(Date.parse(debugTime)) ? Date.parse(debugTime) - Date.now() : 0;
+const IDLE_MS = 3000;
+
+/** Renders a flight in 3D. All timing comes from `clock` (timestamp-based, see session/clock.ts). */
+export default function FlightView(props: Props) {
+  const {
+    plan,
+    title,
+    clock,
+    debug,
+    fpsCap,
+    onClockChange,
+    onArrive,
+    onCancel,
+    goal,
+    intro,
+    live,
+  } = props;
+  const liveRef = useRef(live);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const clockRef = useRef(clock);
+  const cb = useRef({ onArrive, onClockChange });
+  const offset = useRef<CameraOffset>({ bearingDeg: 0, pitchDeg: 0, zoomFactor: 1 });
+  const [hud, setHud] = useState<{ s: FlightSample; fps: number; status: LiveStatus | null }>(
+    () => ({
+      s: live ? live.tracker.sample(Date.now()) : sampleAt(plan, clock.anchorT),
+      fps: 0,
+      status: live ? live.tracker.status(Date.now()) : null,
+    }),
+  );
+
+  const [noMap, setNoMap] = useState(false);
+  const mapRef = useRef<FlightMap | null>(null);
+  const [imagery, setImagery] = useState<Imagery>('satellite');
+  const imageryRef = useRef(imagery);
+  useEffect(() => {
+    void getSetting<Imagery>('imagery', 'satellite').then(setImagery);
+  }, []);
+  useEffect(() => {
+    imageryRef.current = imagery;
+    mapRef.current?.setImagery(imagery);
+  }, [imagery]);
+  const [camera, setCamera] = useState<CameraMode>('chase');
+  const cameraRef = useRef(camera);
+  useEffect(() => {
+    void getSetting<CameraMode>('cameraMode', 'chase').then((m) =>
+      setCamera(CAMERA_MODES.includes(m) ? m : 'chase'),
+    );
+  }, []);
+  useEffect(() => {
+    cameraRef.current = camera;
+    mapRef.current?.setCameraMode(camera);
+  }, [camera]);
+  const nextCamera = useCallback(() => {
+    setCamera((m) => {
+      const next = CAMERA_MODES[(CAMERA_MODES.indexOf(m) + 1) % CAMERA_MODES.length] ?? 'chase';
+      void setSetting('cameraMode', next);
+      return next;
+    });
+  }, []);
+  const toggleImagery = useCallback(() => {
+    setImagery((i) => {
+      const next = i === 'satellite' ? 'map' : 'satellite';
+      void setSetting('imagery', next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    clockRef.current = clock;
+    cb.current = { onArrive, onClockChange };
+  }, [clock, onArrive, onClockChange]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const tracker = liveRef.current?.tracker;
+    const route = tracker ? tracker.route : routeLine(plan);
+    const position = (now: number) => {
+      if (tracker) return tracker.sample(now);
+      const c = clockRef.current;
+      const s = sampleAt(plan, planTime(c, plan.blockTimeSec, now));
+      return isPaused(c, now) ? holdingSample(s, holdElapsedSec(c, now)) : s;
+    };
+    let map: FlightMap | null = null;
+    try {
+      map = createFlightMap(el, route, position(Date.now()), {
+        aircraft: plan.aircraft,
+        imagery: imageryRef.current,
+        mode: cameraRef.current,
+        now: () => Date.now() + sunOffsetMs,
+      });
+      mapRef.current = map;
+    } catch (e) {
+      // No WebGL (old device, blocked GPU): the focus timer is the product, the 3D view is optional.
+      console.warn('SkyFocus: 3D view unavailable', e);
+      queueMicrotask(() => setNoMap(true)); // rare error path; not a synchronous setState in the effect
+    }
+    let raf = 0;
+    let lastFrame = performance.now();
+    let lastHud = 0;
+    let fpsWindow = { start: performance.now(), renders: 0 };
+    let fps = 0;
+    let wasPaused = false;
+    let exit: { from: FlightSample; wall: number } | null = null;
+    let arrived = false;
+    let autoResumed: FlightClock | null = null;
+    let introStart =
+      intro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? performance.now()
+        : null;
+
+    // rAF stops while the tab is hidden (spec §8: no rendering in the background); time does not.
+    const frame = (perfNow: number) => {
+      raf = requestAnimationFrame(frame);
+      if (perfNow - lastFrame < 1000 / fpsCap - 2) return;
+      const dt = (perfNow - lastFrame) / 1000;
+      lastFrame = perfNow;
+      const now = Date.now();
+      const c = clockRef.current;
+      const paused = isPaused(c, now);
+      // The pause cap ran out: store the resume so the UI and the alarm see it too.
+      if (c.pausedAt !== null && !paused && c !== autoResumed) {
+        autoResumed = c;
+        cb.current.onClockChange(resume(c, now, plan.blockTimeSec));
+      }
+      let s = position(now);
+      if (paused) exit = { from: s, wall: now };
+      else if (wasPaused && exit) exit = { ...exit, wall: now };
+      wasPaused = paused;
+      if (!paused && exit) {
+        const k = ((now - exit.wall) / 1000) * (c.rate / HOLD_EXIT_SEC);
+        if (k >= 1) exit = null;
+        else s = blendSamples(exit.from, s, k);
+      }
+      if (introStart !== null) {
+        const k = Math.min(1, (perfNow - introStart) / INTRO_MS);
+        offset.current.zoomFactor = 1 + 24 * (1 - k) ** 3; // ease-out cubic
+        if (k >= 1) introStart = null; // hand the zoom back to the user
+      }
+      map?.update(s, Math.min(5, dt * c.rate), offset.current);
+      const status = tracker ? tracker.status(now) : null;
+      if (!arrived && (status ? status.landed : s.t >= plan.blockTimeSec)) {
+        arrived = true;
+        cb.current.onArrive();
+      }
+      if (perfNow - lastHud > 250) {
+        lastHud = perfNow;
+        if (map && perfNow - fpsWindow.start >= 1000) {
+          fps = Math.round(
+            ((map.renders() - fpsWindow.renders) * 1000) / (perfNow - fpsWindow.start),
+          );
+          fpsWindow = { start: perfNow, renders: map.renders() };
+        }
+        setHud({ s, fps, status });
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      map?.destroy();
+      map = null;
+      mapRef.current = null;
+    };
+    // intro only matters on first mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, fpsCap]);
+
+  const togglePause = useCallback(() => {
+    if (liveRef.current) return liveRef.current.onToggleBreak();
+    const c = clockRef.current;
+    const now = Date.now();
+    onClockChange(isPaused(c, now) ? resume(c, now, plan.blockTimeSec) : pause(c, now));
+  }, [onClockChange, plan.blockTimeSec]);
+
+  // Minimal UI (spec §6.1-7): controls fade after 3 s without input; H hides everything.
+  const [idle, setIdle] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let timer = setTimeout(() => setIdle(true), IDLE_MS);
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), IDLE_MS);
+    };
+    const events = ['pointermove', 'pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
+    for (const ev of events) window.addEventListener(ev, wake, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      for (const ev of events) window.removeEventListener(ev, wake);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (e.code === 'Space' && !(e.target as HTMLElement).closest('button')) {
+        e.preventDefault();
+        togglePause();
+      } else if (e.code === 'KeyC') {
+        nextCamera();
+      } else if (e.code === 'KeyV') {
+        toggleImagery();
+      } else if (e.code === 'KeyH') {
+        setHidden((h) => !h);
+      } else if (e.code === 'KeyF') {
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+        else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [togglePause, toggleImagery, nextCamera]);
+
+  const liveRoute = live?.tracker.route;
+  const progress = useMemo(
+    () => progressPath(liveRoute ?? routeLine(plan, 60), 168, 56),
+    [plan, liveRoute],
+  );
+
+  const cancel = () => {
+    if (window.confirm('Uçuşu burada sonlandıralım mı? Bu uçuş tamamlanmış sayılmayacak.'))
+      onCancel();
+  };
+
+  // Drag to orbit around the aircraft, wheel to zoom. (Pinch zoom: M10.)
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    drag.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!drag.current) return;
+    const o = offset.current;
+    o.bearingDeg += (e.clientX - drag.current.x) * 0.3;
+    o.pitchDeg = Math.max(-74, Math.min(11, o.pitchDeg - (e.clientY - drag.current.y) * 0.2));
+    drag.current = { x: e.clientX, y: e.clientY };
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    const o = offset.current;
+    o.zoomFactor = Math.max(0.4, Math.min(40, o.zoomFactor * Math.exp(e.deltaY * 0.0015)));
+  };
+
+  const { s, fps, status } = hud;
+  // From the clock prop, not the frame loop: the button must react at once even on slow devices.
+  const paused = clock.pausedAt !== null;
+  const fade = (on: boolean) => `fade-ui ${on ? 'opacity-0 pointer-events-none' : 'opacity-100'}`;
+  const belt = seatbeltOn(s);
+  const flown = progress.fractionAt(s.t);
+  return (
+    <div className="fixed inset-0 bg-[var(--sf-bg)]">
+      <div
+        className="absolute inset-0 isolate touch-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={() => (drag.current = null)}
+        onWheel={onWheel}
+        role="img"
+        aria-label={`${title} uçuşunun 3B görünümü`}
+      >
+        {/* MapLibre forces position: relative on its container, so it needs its own sized box. */}
+        <div ref={containerRef} className="h-full w-full" />
+        {camera === 'window' && (
+          // Oval cabin window + vignette (spec §4.4); purely decorative, lets clicks through. Inside
+          // the map box at z 1 so MapLibre's attribution (z 2) stays visible above it.
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 z-[1]"
+            style={{
+              background:
+                'radial-gradient(ellipse 26% 40% at 50% 48%, transparent 92%, #d9dde3 94%, #c3c8cf 100%), radial-gradient(ellipse at center, transparent 55%, #0008 100%)',
+            }}
+          />
+        )}
+      </div>
+      {camera === 'cockpit' && (
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute inset-x-0 bottom-24 mx-auto flex w-fit gap-6 rounded border border-emerald-400/40 bg-black/30 px-4 py-1 font-mono text-sm text-emerald-300 tabular-nums ${fade(hidden)}`}
+        >
+          <span>GS {Math.round(hud.s.gsKt)}</span>
+          <span>HDG {String(Math.round(hud.s.headingDeg) % 360).padStart(3, '0')}</span>
+          <span>ALT {Math.round(hud.s.altFt / 10) * 10}</span>
+          <span>VS {Math.round(hud.s.vsFpm / 100) * 100}</span>
+        </div>
+      )}
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 flex justify-between gap-4 p-4 font-mono text-[var(--sf-ice)] [text-shadow:0_1px_3px_#000a] ${fade(hidden)}`}
+      >
+        <div>
+          <div className="text-xs tracking-widest opacity-80">{title}</div>
+          <div className="text-4xl tabular-nums" aria-live="off" data-testid="remaining">
+            {formatRemaining(status ? status.remainingSec : plan.blockTimeSec - s.t)}
+          </div>
+          <svg
+            viewBox="0 0 168 56"
+            className="mt-2 h-14 w-42 rounded bg-black/35"
+            role="img"
+            aria-label={`Rotanın %${Math.round(flown * 100)} kadarı uçuldu`}
+          >
+            <path d={progress.d} fill="none" stroke="#ffffff70" strokeWidth={2} />
+            <path
+              d={progress.d}
+              fill="none"
+              stroke="var(--sf-amber)"
+              strokeWidth={2.5}
+              pathLength={1}
+              strokeDasharray={`${flown} 1`}
+            />
+          </svg>
+        </div>
+        {goal && (
+          <p className="mt-1 hidden max-w-sm truncate text-center text-sm opacity-80 sm:block">
+            {goal}
+          </p>
+        )}
+        <div className="text-right text-sm">
+          <div className="text-[var(--sf-amber)]">
+            {PHASE_TR[s.phase]} · {altitudeLabel(s.altFt, s.phase)}
+          </div>
+          <div className={`tabular-nums opacity-80 ${fade(idle)}`}>
+            {Math.round(s.gsKt)} kt · {String(Math.round(s.headingDeg)).padStart(3, '0')}° ·{' '}
+            {s.vsFpm > 50 ? '↑' : s.vsFpm < -50 ? '↓' : '→'}
+            {Math.abs(Math.round(s.vsFpm / 100) * 100)} fpm
+          </div>
+          <div
+            className={`mt-2 inline-block rounded px-2 py-0.5 text-xs tracking-widest ring-1 ${belt ? 'bg-[var(--sf-amber)] text-black ring-[var(--sf-amber)]' : 'opacity-40 ring-white/30'}`}
+            aria-label={belt ? 'Kemer işareti yanıyor' : 'Kemer işareti sönük'}
+          >
+            KEMER
+          </div>
+        </div>
+      </div>
+      {noMap && (
+        <p className="absolute inset-x-0 top-1/2 text-center font-mono text-sm opacity-70">
+          3B görünüm bu cihazda açılamadı — süre çalışmaya devam ediyor.
+        </p>
+      )}
+      {live && status && (
+        <p
+          className={`absolute inset-x-0 top-4 mx-auto w-fit rounded bg-black/50 px-3 py-1 text-center font-mono text-xs ${fade(hidden)}`}
+        >
+          <span className="text-red-400">● CANLI</span> · {live.callsign} · tahmini varış{' '}
+          {new Date(status.etaMs).toLocaleTimeString('tr-TR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+          <span className="block opacity-70">
+            {status.signalLost
+              ? 'Sinyal kayboldu — simülasyonla devam ediliyor'
+              : 'Gerçek uçak: süre biraz değişebilir'}
+          </span>
+        </p>
+      )}
+      {live?.onBreak && (
+        <p
+          role="status"
+          className="absolute inset-x-0 top-24 mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm"
+        >
+          Moladasın · gerçek uçak uçmaya devam ediyor
+          <span className="block text-xs opacity-70">
+            Döndüğünde onun güncel konumundasın; mola süresi ayrıca sayılır
+          </span>
+        </p>
+      )}
+      {paused && (
+        <p
+          role="status"
+          className="absolute inset-x-0 top-24 mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm"
+        >
+          Bekleme turundasınız · süre durdu
+          <span className="block text-xs opacity-70">
+            En fazla {MAX_PAUSE_MS / 60_000} dk; sonra uçuş kendiliğinden devam eder
+          </span>
+        </p>
+      )}
+      <div
+        className={`absolute right-4 bottom-10 flex gap-2 font-mono text-sm ${fade(idle || hidden)}`}
+      >
+        <button
+          type="button"
+          onClick={togglePause}
+          aria-keyshortcuts="Space"
+          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+        >
+          {live ? (live.onBreak ? 'Moladan dön' : 'Molaya çık') : paused ? 'Devam et' : 'Duraklat'}
+        </button>
+        <button
+          type="button"
+          onClick={nextCamera}
+          aria-keyshortcuts="C"
+          aria-label={`Kamera modu: ${CAMERA_LABEL[camera]} (değiştir)`}
+          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+        >
+          🎥 {CAMERA_LABEL[camera]}
+        </button>
+        <button
+          type="button"
+          onClick={toggleImagery}
+          aria-pressed={imagery === 'satellite'}
+          aria-keyshortcuts="V"
+          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+        >
+          {imagery === 'satellite' ? 'Harita' : 'Uydu'}
+        </button>
+        <button
+          type="button"
+          onClick={cancel}
+          className="rounded bg-black/60 px-4 py-2 opacity-80 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+        >
+          Uçuşu bitir
+        </button>
+      </div>
+      {debug && !live && (
+        <div
+          className={`absolute bottom-10 left-4 flex items-center gap-2 rounded bg-black/60 p-2 font-mono text-xs ${fade(hidden)}`}
+        >
+          <span>×</span>
+          {SPEEDS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() =>
+                onClockChange(setRate(clockRef.current, m, Date.now(), plan.blockTimeSec))
+              }
+              className={`rounded px-2 py-1 ${m === clock.rate ? 'bg-[var(--sf-amber)] text-black' : 'bg-white/10'}`}
+            >
+              {m}
+            </button>
+          ))}
+          <span className="ml-2 tabular-nums">{fps} fps</span>
+          <span className="tabular-nums opacity-70">t={Math.round(s.t)}s</span>
+        </div>
+      )}
+    </div>
+  );
+}
