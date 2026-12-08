@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './axe';
 
 const timer = (p: Page) => p.getByTestId('remaining');
 const departures = (p: Page) =>
@@ -13,12 +14,18 @@ async function boardFirstFlight(page: Page, minutes: string) {
 test('M6 happy path: terminal → board → boarding pass → flight → arrival → layover → next board', async ({
   page,
 }) => {
+  test.slow(); // flies a 90-minute leg and audits every screen
   await page.goto('/?debug=1');
+  await expectAccessible(page);
+  await page.getByRole('combobox').fill('qqqqqq');
+  await expect(page.getByRole('option', { name: 'Sonuç yok' })).toBeVisible();
+  await expectAccessible(page); // open list, no results
 
   // First run: choose where you are (mouse path).
   await page.getByRole('combobox').fill('antalya');
   await page.getByRole('option', { name: /^AYT/ }).click();
   await expect(page.getByText('Antalya International Airport')).toBeVisible();
+  await expectAccessible(page);
 
   await page.getByRole('button', { name: /Rota Seç/ }).click();
   await expect(page.getByRole('heading', { name: /KALKIŞLAR · AYT/ })).toBeVisible();
@@ -34,6 +41,7 @@ test('M6 happy path: terminal → board → boarding pass → flight → arrival
     'true',
   );
   await page.getByPlaceholder(/Veritabanı/).fill('E2E hedefi');
+  await expectAccessible(page);
   await page.getByRole('button', { name: 'Biniş Yap' }).click();
   await expect(page.getByRole('status')).toContainText('Biniş');
   await expect(timer(page)).toBeVisible({ timeout: 10_000 });
@@ -54,6 +62,7 @@ test('M6 happy path: terminal → board → boarding pass → flight → arrival
   // Pause = hold, survives a reload, Space resumes (M5).
   await page.getByRole('button', { name: 'Duraklat' }).click({ force: true });
   await expect(page.getByRole('status')).toContainText('Bekleme turundasınız');
+  await expectAccessible(page);
   await page.waitForTimeout(1500);
   const frozen = (await timer(page).textContent()) ?? '';
   await page.reload();
@@ -69,17 +78,20 @@ test('M6 happy path: terminal → board → boarding pass → flight → arrival
   });
   await expect(page.getByRole('img', { name: /Pasaport damgası/ })).toBeVisible();
   await expect(page.getByText(/· 3A$/)).toBeVisible(); // the chosen seat made it to the summary
+  await expectAccessible(page);
   await page.getByRole('button', { name: /Aktarmaya geç/ }).click();
 
   // Layover persists across a reload, then the board opens from the destination.
   await expect(page.getByText(`AKTARMA · ${dest}`)).toBeVisible();
   await page.reload();
   await expect(page.getByText(`AKTARMA · ${dest}`)).toBeVisible();
+  await expectAccessible(page);
   await page.getByRole('button', { name: /Molayı bitir/ }).click();
   await expect(
     page.getByRole('heading', { name: new RegExp(`KALKIŞLAR · ${dest}`) }),
   ).toBeVisible();
   await expect(departures(page).first()).toBeVisible({ timeout: 15_000 });
+  await expectAccessible(page);
 });
 
 test('cancelling a flight returns to the departure board of the origin', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { hash } from '../terminal/ticket';
+import { t } from '../i18n';
 
 const INKS = ['#1d4ed8', '#b91c1c', '#047857', '#6d28d9', '#0f766e', '#9a3412'];
 const SHAPES = ['circle', 'rect', 'hex', 'oval'] as const;
@@ -22,7 +23,7 @@ export function Stamp({ country, iata, date, animate }: StampProps) {
     <svg
       viewBox="0 0 120 120"
       role="img"
-      aria-label={`Pasaport damgası: ${country} ${iata}, ${date}`}
+      aria-label={t().stamp(country, iata, date)}
       className={`h-36 w-36 ${animate ? 'stamp-in' : ''}`}
       style={{ '--rot': `${rot}deg`, transform: `rotate(${rot}deg)` } as React.CSSProperties}
     >

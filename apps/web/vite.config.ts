@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { handle as adsbProxy } from '../../netlify/functions/adsb.ts';
 
 // `vite preview` serves the production CSP from netlify.toml, so CSP breakage shows up locally and in e2e.
@@ -30,8 +31,74 @@ function netlifyFunctions(): Plugin {
   };
 }
 
+const DAY = 24 * 60 * 60;
+/** Tiles are cached only as the user sees them (OpenFreeMap forbids bulk prefetch), capped per source. */
+const tileCache = (urlPattern: RegExp, cacheName: string, maxEntries: number) => ({
+  urlPattern,
+  handler: 'CacheFirst' as const,
+  options: {
+    cacheName,
+    expiration: { maxEntries, maxAgeSeconds: 30 * DAY, purgeOnQuotaError: true },
+    cacheableResponse: { statuses: [200] },
+  },
+});
+
+const pwa = VitePWA({
+  registerType: 'prompt', // never reload on its own: a flight may be in progress (see UpdatePrompt)
+  injectRegister: false,
+  manifest: {
+    name: 'SkyFocus',
+    short_name: 'SkyFocus',
+    description: 'Odak süren kadar süren bir uçuş: Pomodoro, 3D dünya üstünde.',
+    lang: 'tr',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#0b1220',
+    theme_color: '#0b1220',
+    icons: [
+      { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+      { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+      { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+      {
+        src: 'maskable-icon-512x512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  },
+  workbox: {
+    // App shell + everything Mode A needs offline: airport data and aircraft models.
+    // Only the Latin font subsets: the UI is Turkish/English.
+    globPatterns: [
+      '**/*.{js,css,html,svg,png,ico}',
+      '**/*latin*.woff2',
+      'data/*.json',
+      'models/*.glb',
+    ],
+    maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+    navigateFallbackDenylist: [/^\/\.netlify\//],
+    // Live data (adsb proxy, adsbdb) is never cached: stale positions are worse than none.
+    runtimeCaching: [
+      {
+        urlPattern: /^https:\/\/tiles\.openfreemap\.org\/(styles|fonts|sprites)\//,
+        handler: 'StaleWhileRevalidate',
+        options: {
+          cacheName: 'map-style',
+          expiration: { maxEntries: 300, maxAgeSeconds: 30 * DAY, purgeOnQuotaError: true },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
+      tileCache(/^https:\/\/tiles\.openfreemap\.org\//, 'map-vector', 1500),
+      tileCache(/^https:\/\/tiles\.maps\.eox\.at\//, 'map-satellite', 1500),
+      tileCache(/^https:\/\/s3\.amazonaws\.com\/elevation-tiles-prod\//, 'map-terrain', 400),
+      tileCache(/^https:\/\/gibs\.earthdata\.nasa\.gov\//, 'map-night', 400),
+    ],
+  },
+});
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), netlifyFunctions()],
+  plugins: [react(), tailwindcss(), netlifyFunctions(), pwa],
   define: {
     __APP_VERSION__: JSON.stringify(
       (

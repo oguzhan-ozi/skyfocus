@@ -3,13 +3,6 @@ import { angleDiff, destinationPoint, norm360, type FlightSample } from '@skyfoc
 /** Spec §4.4. */
 export type CameraMode = 'chase' | 'window' | 'cockpit' | 'cinematic' | 'map';
 export const CAMERA_MODES: CameraMode[] = ['chase', 'window', 'cockpit', 'cinematic', 'map'];
-export const CAMERA_LABEL: Record<CameraMode, string> = {
-  chase: 'Takip',
-  window: 'Pencere',
-  cockpit: 'Kokpit',
-  cinematic: 'Sinematik',
-  map: 'Harita',
-};
 
 /** What MapLibre's jumpTo needs; every mode produces one, transitions blend two. */
 export interface CamOpts {

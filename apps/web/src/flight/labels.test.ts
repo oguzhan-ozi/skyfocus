@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { setLang } from '../i18n';
 import { altitudeLabel, formatDuration, formatRemaining, localTime, seatbeltOn } from './labels';
 
 describe('labels', () => {
@@ -17,6 +18,14 @@ describe('labels', () => {
 });
 
 describe('formatDuration / localTime', () => {
+  beforeEach(() => setLang('tr'));
+  it('speaks English too', () => {
+    setLang('en');
+    expect(formatDuration(48 * 60)).toBe('48 min');
+    expect(formatDuration(3969)).toBe('1 h 06 min');
+    expect(localTime(new Date(Date.UTC(2026, 0, 1, 12)), 'Europe/Istanbul')).toBe('15:00');
+  });
+
   it('formats board durations', () => {
     expect(formatDuration(48 * 60)).toBe('48 dk');
     expect(formatDuration(3969)).toBe('1 sa 06 dk');

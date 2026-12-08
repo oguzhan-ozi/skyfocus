@@ -5,6 +5,7 @@ import { dueAt, type FlightClock } from './clock';
 import { saveActiveFlight, type ActiveFlight } from './db';
 import { notifyArrival } from './notify';
 import { useWakeLock } from './useWakeLock';
+import { t } from '../i18n';
 
 const FlightView = lazy(() => import('../flight/FlightView'));
 
@@ -63,7 +64,7 @@ export function FlightSession({
   );
 
   return (
-    <Suspense fallback={<p className="p-6 font-mono">Harita yükleniyor…</p>}>
+    <Suspense fallback={<p className="p-6 font-mono">{t().common.loadingMap}</p>}>
       <FlightView
         plan={plan}
         title={`${flight.origin} → ${flight.dest}`}
@@ -74,6 +75,8 @@ export function FlightSession({
         onArrive={arrive}
         onCancel={onCancel}
         intro={intro}
+        welcome={intro}
+        dest={dest}
         {...(flight.ticket?.goal ? { goal: flight.ticket.goal } : {})}
       />
     </Suspense>

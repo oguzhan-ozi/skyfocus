@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { setLang } from '../i18n';
 import { backupFileName, makeBackup, parseBackup } from './backup';
 import type { LogEntry } from './entry';
+
+setLang('tr'); // the error messages below are asserted in Turkish
 
 const e: LogEntry = {
   id: 'x-AYT-IST',

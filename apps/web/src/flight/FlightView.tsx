@@ -2,6 +2,7 @@ import {
   blendSamples,
   holdingSample,
   sampleAt,
+  type Airport,
   type FlightPlan,
   type FlightSample,
 } from '@skyfocus/flight-core';
@@ -18,12 +19,18 @@ import {
 } from '../session/clock';
 import { getSetting, setSetting } from '../session/db';
 import { createFlightMap, type CameraOffset, type FlightMap, type Imagery } from '../map/flightMap';
-import { CAMERA_LABEL, CAMERA_MODES, type CameraMode } from '../map/cameraModes';
+import { CAMERA_MODES, type CameraMode } from '../map/cameraModes';
 import { progressPath, routeLine } from '../map/route';
 import type { LiveStatus, LiveTracker } from '../live/tracker';
-import { altitudeLabel, formatRemaining, PHASE_TR, seatbeltOn } from './labels';
+import { unlockAudio } from '../audio/cabin';
+import { useCabinSound } from '../audio/useCabinSound';
+import { locale, useT } from '../i18n';
+import { altitudeLabel, formatRemaining, localTime, seatbeltOn } from './labels';
 
 const SPEEDS = [1, 10, 50, 100, 200];
+/** Camera orbit limits, shared by mouse, touch and keyboard. */
+const clampPitch = (deg: number) => Math.max(-74, Math.min(11, deg));
+const clampZoom = (f: number) => Math.max(0.4, Math.min(40, f));
 /** Sim seconds to fly from the hold back onto the planned track after resuming. */
 const HOLD_EXIT_SEC = 45;
 
@@ -42,6 +49,10 @@ interface Props {
   intro?: boolean;
   /** Mode B: positions and the ETA come from a real aircraft instead of plan + clock. */
   live?: LiveView;
+  /** Where we're going: city and time zone for the cabin announcements. */
+  dest: Airport;
+  /** Just boarded (not a reload): the captain says hello. */
+  welcome?: boolean;
 }
 
 export interface LiveView {
@@ -72,7 +83,10 @@ export default function FlightView(props: Props) {
     goal,
     intro,
     live,
+    dest,
+    welcome,
   } = props;
+  const d = useT();
   const liveRef = useRef(live);
   useEffect(() => {
     liveRef.current = live;
@@ -125,6 +139,18 @@ export default function FlightView(props: Props) {
       return next;
     });
   }, []);
+
+  // null until the setting has loaded, so a muted passenger never hears a first burst.
+  const [sound, setSound] = useState<boolean | null>(null);
+  useEffect(() => {
+    void getSetting<boolean>('sound', true).then(setSound);
+  }, []);
+  const toggleSound = useCallback(() => {
+    const next = sound === false;
+    if (next) unlockAudio(); // inside the click/key: some browsers start audio only from a gesture
+    setSound(next);
+    void setSetting('sound', next);
+  }, [sound]);
 
   useEffect(() => {
     clockRef.current = clock;
@@ -253,8 +279,25 @@ export default function FlightView(props: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      // Keyboard camera (the mouse/touch orbit, for keyboard users): arrows orbit, + − zoom.
+      const o = offset.current;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        o.bearingDeg += e.key === 'ArrowRight' ? 10 : -10;
+        return;
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        o.pitchDeg = clampPitch(o.pitchDeg + (e.key === 'ArrowUp' ? 4 : -4));
+        return;
+      }
+      if (e.key === '+' || e.key === '=' || e.key === '-') {
+        o.zoomFactor = clampZoom(o.zoomFactor * (e.key === '-' ? 1.15 : 1 / 1.15));
+        return;
+      }
+      if (e.repeat) return;
       if (e.code === 'Space' && !(e.target as HTMLElement).closest('button')) {
         e.preventDefault();
         togglePause();
@@ -262,6 +305,8 @@ export default function FlightView(props: Props) {
         nextCamera();
       } else if (e.code === 'KeyV') {
         toggleImagery();
+      } else if (e.code === 'KeyM') {
+        toggleSound();
       } else if (e.code === 'KeyH') {
         setHidden((h) => !h);
       } else if (e.code === 'KeyF') {
@@ -271,7 +316,7 @@ export default function FlightView(props: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePause, toggleImagery, nextCamera]);
+  }, [togglePause, toggleImagery, nextCamera, toggleSound]);
 
   const liveRoute = live?.tracker.route;
   const progress = useMemo(
@@ -280,26 +325,43 @@ export default function FlightView(props: Props) {
   );
 
   const cancel = () => {
-    if (window.confirm('Uçuşu burada sonlandıralım mı? Bu uçuş tamamlanmış sayılmayacak.'))
-      onCancel();
+    if (window.confirm(d.flight.confirmEnd)) onCancel();
   };
 
-  // Drag to orbit around the aircraft, wheel to zoom. (Pinch zoom: M10.)
+  // Drag to orbit around the aircraft; wheel or two-finger pinch to zoom.
   const drag = useRef<{ x: number; y: number } | null>(null);
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinchGap = () => {
+    const [a, b] = [...touches.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
   const onPointerDown = (e: React.PointerEvent) => {
-    drag.current = { x: e.clientX, y: e.clientY };
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    drag.current = touches.current.size === 1 ? { x: e.clientX, y: e.clientY } : null;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
+  const onPointerUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    drag.current = null; // lifting one finger of a pinch must not turn into a jumpy orbit
+  };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (touches.current.size === 2 && touches.current.has(e.pointerId)) {
+      const before = pinchGap();
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const after = pinchGap();
+      const o = offset.current;
+      if (before > 0 && after > 0) o.zoomFactor = clampZoom((o.zoomFactor * before) / after);
+      return;
+    }
     if (!drag.current) return;
     const o = offset.current;
     o.bearingDeg += (e.clientX - drag.current.x) * 0.3;
-    o.pitchDeg = Math.max(-74, Math.min(11, o.pitchDeg - (e.clientY - drag.current.y) * 0.2));
+    o.pitchDeg = clampPitch(o.pitchDeg - (e.clientY - drag.current.y) * 0.2);
     drag.current = { x: e.clientX, y: e.clientY };
   };
   const onWheel = (e: React.WheelEvent) => {
     const o = offset.current;
-    o.zoomFactor = Math.max(0.4, Math.min(40, o.zoomFactor * Math.exp(e.deltaY * 0.0015)));
+    o.zoomFactor = clampZoom(o.zoomFactor * Math.exp(e.deltaY * 0.0015));
   };
 
   const { s, fps, status } = hud;
@@ -308,16 +370,29 @@ export default function FlightView(props: Props) {
   const fade = (on: boolean) => `fade-ui ${on ? 'opacity-0 pointer-events-none' : 'opacity-100'}`;
   const belt = seatbeltOn(s);
   const flown = progress.fractionAt(s.t);
+  const remainingSec = status ? status.remainingSec : plan.blockTimeSec - s.t;
+  const say = d.speech;
+  const city = dest.city || dest.name;
+  const timeLeft = () => say.duration(Math.round(remainingSec / 60));
+  useCabinSound(sound, s.phase, belt, welcome ?? false, {
+    lang: say.lang,
+    welcome: () => say.welcome(city, timeLeft()),
+    cruise: () => say.cruise,
+    descent: () => say.descent(city, timeLeft()),
+    landed: () => say.landed(city, localTime(new Date(), dest.tz)),
+  });
   return (
     <div className="fixed inset-0 bg-[var(--sf-bg)]">
       <div
         className="absolute inset-0 isolate touch-none"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         onWheel={onWheel}
-        role="img"
-        aria-label={`${title} uçuşunun 3B görünümü`}
+        role="region"
+        aria-label={d.flight.view3d(title)}
+        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + -"
       >
         {/* MapLibre forces position: relative on its container, so it needs its own sized box. */}
         <div ref={containerRef} className="h-full w-full" />
@@ -346,18 +421,18 @@ export default function FlightView(props: Props) {
         </div>
       )}
       <div
-        className={`pointer-events-none absolute inset-x-0 top-0 flex justify-between gap-4 p-4 font-mono text-[var(--sf-ice)] [text-shadow:0_1px_3px_#000a] ${fade(hidden)}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 flex justify-between gap-4 p-4 pt-[max(1rem,env(safe-area-inset-top))] font-mono text-[var(--sf-ice)] [text-shadow:0_1px_3px_#000a] ${fade(hidden)}`}
       >
         <div>
           <div className="text-xs tracking-widest opacity-80">{title}</div>
           <div className="text-4xl tabular-nums" aria-live="off" data-testid="remaining">
-            {formatRemaining(status ? status.remainingSec : plan.blockTimeSec - s.t)}
+            {formatRemaining(remainingSec)}
           </div>
           <svg
             viewBox="0 0 168 56"
             className="mt-2 h-14 w-42 rounded bg-black/35"
             role="img"
-            aria-label={`Rotanın %${Math.round(flown * 100)} kadarı uçuldu`}
+            aria-label={d.flight.flown(Math.round(flown * 100))}
           >
             <path d={progress.d} fill="none" stroke="#ffffff70" strokeWidth={2} />
             <path
@@ -377,7 +452,7 @@ export default function FlightView(props: Props) {
         )}
         <div className="text-right text-sm">
           <div className="text-[var(--sf-amber)]">
-            {PHASE_TR[s.phase]} · {altitudeLabel(s.altFt, s.phase)}
+            {d.phase[s.phase]} · {altitudeLabel(s.altFt, s.phase)}
           </div>
           <div className={`tabular-nums opacity-80 ${fade(idle)}`}>
             {Math.round(s.gsKt)} kt · {String(Math.round(s.headingDeg)).padStart(3, '0')}° ·{' '}
@@ -386,30 +461,29 @@ export default function FlightView(props: Props) {
           </div>
           <div
             className={`mt-2 inline-block rounded px-2 py-0.5 text-xs tracking-widest ring-1 ${belt ? 'bg-[var(--sf-amber)] text-black ring-[var(--sf-amber)]' : 'opacity-40 ring-white/30'}`}
-            aria-label={belt ? 'Kemer işareti yanıyor' : 'Kemer işareti sönük'}
+            role="img"
+            aria-label={belt ? d.flight.beltOn : d.flight.beltOff}
           >
-            KEMER
+            {d.flight.belt}
           </div>
         </div>
       </div>
       {noMap && (
         <p className="absolute inset-x-0 top-1/2 text-center font-mono text-sm opacity-70">
-          3B görünüm bu cihazda açılamadı — süre çalışmaya devam ediyor.
+          {d.flight.noMap}
         </p>
       )}
       {live && status && (
         <p
           className={`absolute inset-x-0 top-4 mx-auto w-fit rounded bg-black/50 px-3 py-1 text-center font-mono text-xs ${fade(hidden)}`}
         >
-          <span className="text-red-400">● CANLI</span> · {live.callsign} · tahmini varış{' '}
-          {new Date(status.etaMs).toLocaleTimeString('tr-TR', {
+          <span className="text-red-400">{d.flight.live}</span> · {live.callsign} · {d.flight.eta}{' '}
+          {new Date(status.etaMs).toLocaleTimeString(locale(), {
             hour: '2-digit',
             minute: '2-digit',
           })}
           <span className="block opacity-70">
-            {status.signalLost
-              ? 'Sinyal kayboldu — simülasyonla devam ediliyor'
-              : 'Gerçek uçak: süre biraz değişebilir'}
+            {status.signalLost ? d.flight.signalLost : d.flight.realAircraft}
           </span>
         </p>
       )}
@@ -418,10 +492,8 @@ export default function FlightView(props: Props) {
           role="status"
           className="absolute inset-x-0 top-24 mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm"
         >
-          Moladasın · gerçek uçak uçmaya devam ediyor
-          <span className="block text-xs opacity-70">
-            Döndüğünde onun güncel konumundasın; mola süresi ayrıca sayılır
-          </span>
+          {d.flight.onBreak}
+          <span className="block text-xs opacity-70">{d.flight.onBreakNote}</span>
         </p>
       )}
       {paused && (
@@ -429,14 +501,14 @@ export default function FlightView(props: Props) {
           role="status"
           className="absolute inset-x-0 top-24 mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm"
         >
-          Bekleme turundasınız · süre durdu
+          {d.flight.holding}
           <span className="block text-xs opacity-70">
-            En fazla {MAX_PAUSE_MS / 60_000} dk; sonra uçuş kendiliğinden devam eder
+            {d.flight.holdingNote(MAX_PAUSE_MS / 60_000)}
           </span>
         </p>
       )}
       <div
-        className={`absolute right-4 bottom-10 flex gap-2 font-mono text-sm ${fade(idle || hidden)}`}
+        className={`absolute right-4 bottom-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] flex flex-wrap justify-end gap-2 font-mono text-sm ${fade(idle || hidden)}`}
       >
         <button
           type="button"
@@ -444,16 +516,22 @@ export default function FlightView(props: Props) {
           aria-keyshortcuts="Space"
           className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
-          {live ? (live.onBreak ? 'Moladan dön' : 'Molaya çık') : paused ? 'Devam et' : 'Duraklat'}
+          {live
+            ? live.onBreak
+              ? d.flight.breakEnd
+              : d.flight.breakStart
+            : paused
+              ? d.flight.resume
+              : d.flight.pause}
         </button>
         <button
           type="button"
           onClick={nextCamera}
           aria-keyshortcuts="C"
-          aria-label={`Kamera modu: ${CAMERA_LABEL[camera]} (değiştir)`}
+          aria-label={d.flight.cameraMode(d.camera[camera])}
           className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
-          🎥 {CAMERA_LABEL[camera]}
+          🎥 {d.camera[camera]}
         </button>
         <button
           type="button"
@@ -462,14 +540,24 @@ export default function FlightView(props: Props) {
           aria-keyshortcuts="V"
           className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
-          {imagery === 'satellite' ? 'Harita' : 'Uydu'}
+          {imagery === 'satellite' ? d.flight.toMap : d.flight.toSatellite}
+        </button>
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={sound !== false}
+          aria-keyshortcuts="M"
+          aria-label={d.flight.sound}
+          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+        >
+          {sound === false ? '🔇' : '🔊'}
         </button>
         <button
           type="button"
           onClick={cancel}
           className="rounded bg-black/60 px-4 py-2 opacity-80 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
-          Uçuşu bitir
+          {d.flight.end}
         </button>
       </div>
       {debug && !live && (

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './axe';
 
 // Mode B against mocked services: the proxy (adsb.lol) and adsbdb. Values are invented.
 const inbound = {
@@ -62,14 +63,16 @@ test('Mode B: live list → board a real aircraft → break → it lands → arr
   await pickIstanbul(page);
 
   const row = page.getByRole('region', { name: 'Canlı uçuş listesi' }).getByRole('button', {
-    name: /TST101, ESB'dan IST'a/,
+    name: /TST101 ESB → IST/,
   });
   await row.click();
   await expect(page.getByRole('region', { name: 'Seçilen uçuş' })).toContainText('ESB → IST');
+  await expectAccessible(page);
   await page.getByRole('button', { name: 'Uçağa bin' }).click();
 
   await expect(page.getByText('● CANLI')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/Gerçek uçak: süre biraz değişebilir/)).toBeVisible();
+  await expectAccessible(page);
 
   // A break does not stop the real aircraft.
   await page.keyboard.press('Space');
@@ -91,4 +94,5 @@ test('Mode B: an exhausted quota is explained, not a crash', async ({ page }) =>
   await mockLive(page, { landed: false, limited: true });
   await pickIstanbul(page);
   await expect(page.getByRole('alert')).toContainText('kotası');
+  await expectAccessible(page);
 });

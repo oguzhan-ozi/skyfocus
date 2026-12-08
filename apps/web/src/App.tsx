@@ -9,6 +9,8 @@ import { aircraftForType, toFix } from './live/client';
 import { LiveBoard, type LiveCandidate } from './live/LiveBoard';
 import { LiveSession } from './live/LiveSession';
 import { entryFor } from './logbook/entry';
+import { unlockAudio } from './audio/cabin';
+import { t } from './i18n';
 import { getAirports } from './search/client';
 import { planTime, startClock } from './session/clock';
 import {
@@ -28,6 +30,7 @@ import { Board } from './terminal/Board';
 import { BoardingPass } from './terminal/BoardingPass';
 import { Layover } from './terminal/Layover';
 import { Terminal } from './terminal/Terminal';
+import { UpdatePrompt } from './session/UpdatePrompt';
 
 /** Break lengths (spec §6.1-9): 5 min, and a long "night stay" after every 4th flight. */
 const Logbook = lazy(() => import('./logbook/Logbook'));
@@ -224,138 +227,148 @@ export function App() {
     setScreen((s) => (s.kind === 'layover' ? { kind: 'board', origin: s.airport } : s));
   }, []);
 
-  switch (screen.kind) {
-    case 'loading':
-      return <p className="p-6 font-mono opacity-70">Terminal açılıyor…</p>;
-    case 'terminal':
-      return (
-        <Terminal
-          home={home}
-          onHomeChange={changeHome}
-          onPlanned={() => home && setScreen({ kind: 'board', origin: home })}
-          onLive={() => home && setScreen({ kind: 'liveBoard', around: home })}
-          onLogbook={() => setScreen({ kind: 'logbook' })}
-        />
-      );
-    case 'logbook':
-      return (
-        <Suspense fallback={<p className="p-6 font-mono opacity-70">Seyir defteri açılıyor…</p>}>
-          <Logbook onBack={() => setScreen({ kind: 'terminal' })} />
-        </Suspense>
-      );
-    case 'liveBoard':
-      return (
-        <LiveBoard
-          around={screen.around}
-          onBack={() => setScreen({ kind: 'terminal' })}
-          onBoard={(c) => {
-            requestNotificationPermission();
-            const plan = planFor(c.origin, c.dest, aircraftForType(c.aircraft.type));
-            const f = newLiveFlight(c, plan);
-            void saveActiveFlight(f);
-            setScreen({ kind: 'live', flight: f, plan, origin: c.origin, dest: c.dest });
-          }}
-        />
-      );
-    case 'live':
-      return screen.flight.live ? (
-        <LiveSession
-          key={screen.flight.startedAt}
-          flight={{ ...screen.flight, live: screen.flight.live }}
-          plan={screen.plan}
-          origin={screen.origin}
-          dest={screen.dest}
-          debug={debug}
-          wakeLock={wakeLock}
-          onArrive={onLiveArrive}
-          onCancel={onCancel}
-        />
-      ) : null;
-    case 'board':
-      return (
-        <Board
-          origin={screen.origin}
-          onBack={() => setScreen({ kind: 'terminal' })}
-          onPick={(dest) => setScreen({ kind: 'pass', origin: screen.origin, dest })}
-        />
-      );
-    case 'pass':
-      return (
-        <BoardingPass
-          origin={screen.origin}
-          dest={screen.dest}
-          passenger={passenger}
-          onPassengerChange={(name) => {
-            setPassenger(name);
-            void setSetting('passengerName', name);
-          }}
-          wakeLock={wakeLock}
-          onWakeLockChange={(on) => {
-            setWakeLock(on);
-            void setSetting('wakeLock', on);
-          }}
-          onBack={() => setScreen({ kind: 'board', origin: screen.origin })}
-          onBoard={(ticket, plan) => {
-            requestNotificationPermission();
-            const f = newFlight(screen.origin, screen.dest, plan, ticket);
-            void saveActiveFlight(f);
-            setScreen({
-              kind: 'flight',
-              intro: true,
-              flight: f,
-              plan,
-              origin: screen.origin,
-              dest: screen.dest,
-            });
-          }}
-        />
-      );
-    case 'flight':
-      return (
-        <FlightSession
-          key={screen.flight.startedAt}
-          flight={screen.flight}
-          plan={screen.plan}
-          dest={screen.dest}
-          debug={debug}
-          intro={screen.intro}
-          wakeLock={wakeLock}
-          onArrive={onArrive}
-          onCancel={onCancel}
-        />
-      );
-    case 'arrived': {
-      const long = (legs + 1) % LEGS_PER_LONG_BREAK === 0;
-      return (
-        <Arrival
-          flight={screen.flight}
-          plan={screen.plan}
-          dest={screen.dest}
-          longBreak={long}
-          onLayover={() => {
-            const lay: StoredLayover = {
-              airport: screen.dest.iata,
-              endsAt: Date.now() + (long ? LONG_BREAK_MS : SHORT_BREAK_MS),
-              long,
-            };
-            void clearActiveFlight();
-            void setSetting('layover', lay);
-            void setSetting('journeyLegs', legs + 1);
-            setLegs(legs + 1);
-            changeHome(screen.dest);
-            setScreen({ kind: 'layover', ...lay, airport: screen.dest });
-          }}
-        />
-      );
+  const renderScreen = () => {
+    switch (screen.kind) {
+      case 'loading':
+        return <p className="p-6 font-mono opacity-70">{t().app.openingTerminal}</p>;
+      case 'terminal':
+        return (
+          <Terminal
+            home={home}
+            onHomeChange={changeHome}
+            onPlanned={() => home && setScreen({ kind: 'board', origin: home })}
+            onLive={() => home && setScreen({ kind: 'liveBoard', around: home })}
+            onLogbook={() => setScreen({ kind: 'logbook' })}
+          />
+        );
+      case 'logbook':
+        return (
+          <Suspense fallback={<p className="p-6 font-mono opacity-70">{t().app.openingLogbook}</p>}>
+            <Logbook onBack={() => setScreen({ kind: 'terminal' })} />
+          </Suspense>
+        );
+      case 'liveBoard':
+        return (
+          <LiveBoard
+            around={screen.around}
+            onBack={() => setScreen({ kind: 'terminal' })}
+            onBoard={(c) => {
+              requestNotificationPermission();
+              unlockAudio();
+              const plan = planFor(c.origin, c.dest, aircraftForType(c.aircraft.type));
+              const f = newLiveFlight(c, plan);
+              void saveActiveFlight(f);
+              setScreen({ kind: 'live', flight: f, plan, origin: c.origin, dest: c.dest });
+            }}
+          />
+        );
+      case 'live':
+        return screen.flight.live ? (
+          <LiveSession
+            key={screen.flight.startedAt}
+            flight={{ ...screen.flight, live: screen.flight.live }}
+            plan={screen.plan}
+            origin={screen.origin}
+            dest={screen.dest}
+            debug={debug}
+            wakeLock={wakeLock}
+            onArrive={onLiveArrive}
+            onCancel={onCancel}
+          />
+        ) : null;
+      case 'board':
+        return (
+          <Board
+            origin={screen.origin}
+            onBack={() => setScreen({ kind: 'terminal' })}
+            onPick={(dest) => setScreen({ kind: 'pass', origin: screen.origin, dest })}
+          />
+        );
+      case 'pass':
+        return (
+          <BoardingPass
+            origin={screen.origin}
+            dest={screen.dest}
+            passenger={passenger}
+            onPassengerChange={(name) => {
+              setPassenger(name);
+              void setSetting('passengerName', name);
+            }}
+            wakeLock={wakeLock}
+            onWakeLockChange={(on) => {
+              setWakeLock(on);
+              void setSetting('wakeLock', on);
+            }}
+            onBack={() => setScreen({ kind: 'board', origin: screen.origin })}
+            onBoard={(ticket, plan) => {
+              requestNotificationPermission();
+              const f = newFlight(screen.origin, screen.dest, plan, ticket);
+              void saveActiveFlight(f);
+              setScreen({
+                kind: 'flight',
+                intro: true,
+                flight: f,
+                plan,
+                origin: screen.origin,
+                dest: screen.dest,
+              });
+            }}
+          />
+        );
+      case 'flight':
+        return (
+          <FlightSession
+            key={screen.flight.startedAt}
+            flight={screen.flight}
+            plan={screen.plan}
+            dest={screen.dest}
+            debug={debug}
+            intro={screen.intro}
+            wakeLock={wakeLock}
+            onArrive={onArrive}
+            onCancel={onCancel}
+          />
+        );
+      case 'arrived': {
+        const long = (legs + 1) % LEGS_PER_LONG_BREAK === 0;
+        return (
+          <Arrival
+            flight={screen.flight}
+            plan={screen.plan}
+            dest={screen.dest}
+            longBreak={long}
+            onLayover={() => {
+              const lay: StoredLayover = {
+                airport: screen.dest.iata,
+                endsAt: Date.now() + (long ? LONG_BREAK_MS : SHORT_BREAK_MS),
+                long,
+              };
+              void clearActiveFlight();
+              void setSetting('layover', lay);
+              void setSetting('journeyLegs', legs + 1);
+              setLegs(legs + 1);
+              changeHome(screen.dest);
+              setScreen({ kind: 'layover', ...lay, airport: screen.dest });
+            }}
+          />
+        );
+      }
+      case 'layover':
+        return (
+          <Layover
+            airport={screen.airport}
+            endsAt={screen.endsAt}
+            long={screen.long}
+            onDone={endLayover}
+          />
+        );
     }
-    case 'layover':
-      return (
-        <Layover
-          airport={screen.airport}
-          endsAt={screen.endsAt}
-          long={screen.long}
-          onDone={endLayover}
-        />
-      );
-  }
+  };
+
+  return (
+    <>
+      {renderScreen()}
+      <UpdatePrompt hidden={screen.kind === 'flight' || screen.kind === 'live'} />
+    </>
+  );
 }

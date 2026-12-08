@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { expectAccessible } from './axe';
 
 test('logbook: a finished flight is logged, stamped, backed up, restored and deleted', async ({
   page,
@@ -14,8 +15,12 @@ test('logbook: a finished flight is logged, stamped, backed up, restored and del
   await page.getByRole('button', { name: /Seyir defteri/ }).click();
 
   await expect(page.getByRole('cell', { name: 'IST → SAW' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('tab', { name: 'Benim dünyam' }).click();
+  await expectAccessible(page);
   await page.getByRole('tab', { name: 'Pasaport' }).click();
   await expect(page.getByRole('img', { name: /Pasaport damgası: TR SAW/ })).toBeVisible();
+  await expectAccessible(page);
 
   await page.getByRole('tab', { name: 'Veri' }).click();
   const download = page.waitForEvent('download');
@@ -37,6 +42,7 @@ test('logbook: a finished flight is logged, stamped, backed up, restored and del
     buffer: Buffer.from('{"app":"skyfocus","schemaVersion":1,"flights":"x"}'),
   });
   await expect(page.getByRole('alert')).toContainText('bozuk');
+  await expectAccessible(page);
 
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Tüm verilerimi sil' }).click();

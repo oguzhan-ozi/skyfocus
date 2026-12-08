@@ -1,6 +1,7 @@
 import { distanceNm, estimateRemaining, type Airport } from '@skyfocus/flight-core';
 import { useCallback, useState } from 'react';
 import { formatDuration } from '../flight/labels';
+import { useT } from '../i18n';
 import { getAirports } from '../search/client';
 import { fetchArea, RateLimited, routeFor, toFix } from './client';
 import type { LiveAircraft } from './schema';
@@ -8,17 +9,15 @@ import { usePoll } from './usePoll';
 
 /** Spec §3.4: the list refreshes at most every 30 s. */
 const LIST_POLL_MS = 30_000;
-const RADII = [
-  [50, 'Yakın · 50 nm'],
-  [100, 'Bölge · 100 nm'],
-  [250, 'Geniş · 250 nm'],
-] as const;
-const DURATIONS: [label: string, min: number, max: number][] = [
-  ['Tümü', 0, Infinity],
-  ['≤ 30 dk', 0, 30],
-  ['30–60 dk', 30, 60],
-  ['1–2 sa', 60, 120],
-  ['2 sa +', 120, Infinity],
+/** Search radii (nm); labels come from the dictionary in the same order. */
+const RADII = [50, 100, 250] as const;
+/** Time-left filters in minutes, [min, max); index 0 = all. Labels as above. */
+const DURATIONS: [min: number, max: number][] = [
+  [0, Infinity],
+  [0, 30],
+  [30, 60],
+  [60, 120],
+  [120, Infinity],
 ];
 /** Too little flight left to be worth a focus session. */
 const MIN_REMAINING_SEC = 8 * 60;
@@ -62,7 +61,7 @@ interface Props {
 type State =
   | { kind: 'loading' }
   | { kind: 'done'; list: LiveCandidate[]; at: number }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; reason: 'offline' | 'quota' | 'unreachable' };
 
 /** Mode B list (spec §6.1-4): real flights around you, with how long they still have to fly. */
 export function LiveBoard({ around, onBack, onBoard }: Props) {
@@ -70,6 +69,8 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
   const [range, setRange] = useState(0);
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [picked, setPicked] = useState<LiveCandidate | null>(null);
+  const dict = useT();
+  const d = dict.liveBoard;
 
   const load = useCallback(async () => {
     if (!navigator.onLine) throw new Error('offline');
@@ -82,17 +83,17 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
         ? s // keep showing the last list on a transient error
         : {
             kind: 'error',
-            message: !navigator.onLine
-              ? 'Çevrimdışısın — canlı mod internet ister. Rota Seç modu çevrimdışı da çalışır.'
+            reason: !navigator.onLine
+              ? 'offline'
               : e instanceof RateLimited
-                ? 'Canlı veri kotası şimdilik doldu (adsb.lol günlük sınırı). Birazdan kendiliğinden tekrar denenecek; bu arada Rota Seç modunu kullanabilirsin.'
-                : 'Canlı uçuş verisine ulaşılamadı. Birazdan tekrar denenecek.',
+                ? 'quota'
+                : 'unreachable',
           },
     );
   }, []);
   usePoll(load, LIST_POLL_MS, onError);
 
-  const [label, min, max] = DURATIONS[range] ?? ['Tümü', 0, Infinity];
+  const [min, max] = DURATIONS[range] ?? [0, Infinity];
   const list =
     state.kind === 'done'
       ? state.list.filter((c) => c.remainingSec >= min * 60 && c.remainingSec < max * 60)
@@ -104,25 +105,22 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
         <button
           type="button"
           onClick={onBack}
-          aria-label="Terminale dön"
+          aria-label={dict.common.backToTerminal}
           className="rounded px-2 py-1 font-mono text-xl opacity-70 hover:opacity-100"
         >
           ←
         </button>
         <h1 className="font-mono text-xl tracking-widest">
-          <span className="text-[var(--sf-amber)]">CANLI UÇUŞLAR</span> · {around.iata}{' '}
-          <span className="text-sm opacity-70">{around.city} çevresi</span>
+          <span className="text-[var(--sf-amber)]">{d.title}</span> · {around.iata}{' '}
+          <span className="text-sm opacity-70">{d.around(around.city)}</span>
         </h1>
       </header>
 
-      <p className="text-sm opacity-80">
-        Bunlar şu an havada olan gerçek uçaklar. Odak süren, seçtiğin uçağın inişine kalan süre
-        olur; rüzgâr ve trafik yüzünden biraz değişebilir.
-      </p>
+      <p className="text-sm opacity-80">{d.intro}</p>
 
       <div className="flex flex-wrap gap-2 text-sm">
-        <div role="group" aria-label="Arama alanı" className="flex flex-wrap gap-2">
-          {RADII.map(([r, text]) => (
+        <div role="group" aria-label={d.area} className="flex flex-wrap gap-2">
+          {RADII.map((r, i) => (
             <button
               key={r}
               type="button"
@@ -133,20 +131,20 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
               }}
               className="rounded-full px-3 py-1 ring-1 ring-white/20 aria-pressed:bg-white/20"
             >
-              {text}
+              {d.radii[i]}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Kalan süre" className="flex flex-wrap gap-2 sm:ml-auto">
-          {DURATIONS.map(([text], i) => (
+        <div role="group" aria-label={d.timeLeft} className="flex flex-wrap gap-2 sm:ml-auto">
+          {DURATIONS.map((_, i) => (
             <button
-              key={text}
+              key={i}
               type="button"
               aria-pressed={range === i}
               onClick={() => setRange(i)}
               className="rounded px-3 py-1 font-mono aria-pressed:bg-[var(--sf-amber)] aria-pressed:text-black bg-white/10"
             >
-              {text}
+              {d.ranges[i]}
             </button>
           ))}
         </div>
@@ -154,7 +152,7 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
 
       {picked && (
         <section
-          aria-label="Seçilen uçuş"
+          aria-label={d.picked}
           className="flex flex-col gap-3 rounded-lg bg-[#0b1220] p-5 ring-1 ring-[var(--sf-amber)]"
         >
           <p className="font-mono text-2xl">
@@ -162,14 +160,11 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
             {picked.origin.iata} → {picked.dest.iata}
           </p>
           <p className="text-sm opacity-80">
-            {picked.origin.city || picked.origin.name} → {picked.dest.city || picked.dest.name} ·
-            inişe yaklaşık {formatDuration(picked.remainingSec)}
+            {picked.origin.city || picked.origin.name} → {picked.dest.city || picked.dest.name} ·{' '}
+            {d.toLanding(formatDuration(picked.remainingSec))}
             {picked.aircraft.type && ` · ${picked.aircraft.type}`}
           </p>
-          <p className="text-sm opacity-70">
-            Bu gerçek bir uçak: duraklatamazsın (mola verirsen o uçmaya devam eder) ve süre uçağa
-            göre değişebilir. Sinyal kesilirse uçuş simülasyonla tamamlanır.
-          </p>
+          <p className="text-sm opacity-70">{d.realNote}</p>
           <div className="flex gap-2">
             <button
               type="button"
@@ -177,39 +172,34 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
               onClick={() => onBoard(picked)}
               className="rounded bg-[var(--sf-amber)] px-4 py-2 font-mono font-semibold text-black"
             >
-              Uçağa bin
+              {d.board}
             </button>
             <button type="button" onClick={() => setPicked(null)} className="rounded px-4 py-2">
-              Vazgeç
+              {dict.common.cancel}
             </button>
           </div>
         </section>
       )}
 
-      <section aria-label="Canlı uçuş listesi" aria-busy={state.kind === 'loading'}>
+      <section aria-label={d.list} aria-busy={state.kind === 'loading'}>
         <div
           aria-hidden
           className="grid grid-cols-[6rem_1fr_6rem] gap-2 border-b border-white/20 px-3 pb-2 font-mono text-xs tracking-widest opacity-60 sm:grid-cols-[7rem_1fr_6rem_7rem]"
         >
-          <span>ÇAĞRI</span>
-          <span>ROTA</span>
-          <span className="hidden sm:block">İRTİFA</span>
-          <span>KALAN</span>
+          {d.cols.map((c, i) => (
+            <span key={c} className={i === 2 ? 'hidden sm:block' : ''}>
+              {c}
+            </span>
+          ))}
         </div>
-        {state.kind === 'loading' && (
-          <p className="p-3 font-mono opacity-70">Gökyüzü taranıyor, rotalar bulunuyor…</p>
-        )}
+        {state.kind === 'loading' && <p className="p-3 font-mono opacity-70">{d.scanning}</p>}
         {state.kind === 'error' && (
           <p role="alert" className="p-3">
-            {state.message}
+            {d.errors[state.reason]}
           </p>
         )}
         {state.kind === 'done' && list.length === 0 && (
-          <p className="p-3 opacity-80">
-            {label === 'Tümü'
-              ? 'Bu alanda şu an rotası bilinen uygun uçuş yok. Alanı genişlet ya da biraz sonra tekrar bak.'
-              : 'Bu süre aralığında uçuş yok; başka bir aralık seç.'}
-          </p>
+          <p className="p-3 opacity-80">{range === 0 ? d.noneAll : d.noneRange}</p>
         )}
         <ol className="font-mono">
           {list.map((c) => (
@@ -217,7 +207,6 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
               <button
                 type="button"
                 onClick={() => setPicked(c)}
-                aria-label={`${c.aircraft.callsign}, ${c.origin.iata}'dan ${c.dest.iata}'a, inişe ${formatDuration(c.remainingSec)}`}
                 className="grid w-full grid-cols-[6rem_1fr_6rem] items-center gap-2 border-b border-white/5 px-3 py-3 text-left hover:bg-white/5 focus-visible:bg-white/10 focus-visible:outline-none sm:grid-cols-[7rem_1fr_6rem_7rem]"
               >
                 <span className="text-[var(--sf-amber)]">{c.aircraft.callsign}</span>
@@ -233,11 +222,7 @@ export function LiveBoard({ around, onBack, onBoard }: Props) {
             </li>
           ))}
         </ol>
-        {state.kind === 'done' && (
-          <p className="p-3 text-xs opacity-50">
-            Konum verisi: adsb.lol (ODbL) · Rotalar: adsbdb · Her 30 sn yenilenir
-          </p>
-        )}
+        {state.kind === 'done' && <p className="p-3 text-xs opacity-50">{d.source}</p>}
       </section>
     </main>
   );

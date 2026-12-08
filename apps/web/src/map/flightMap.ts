@@ -311,8 +311,8 @@ export function createFlightMap(
     maxPitch: 95,
     centerClampedToGround: false,
     interactive: false,
+    // Default (responsive) attribution: full on wide screens, an (i) button under 640 px.
     attributionControl: {
-      compact: false,
       customAttribution: [
         TERRAIN_ATTRIBUTION,
         SATELLITE_ATTRIBUTION,
@@ -324,6 +324,16 @@ export function createFlightMap(
     canvasContextAttributes: { antialias: true },
   });
 
+  // MapLibre folds the narrow-screen attribution on the first map drag; this map is never dragged
+  // (we orbit the camera ourselves), so fold it once it has been on screen for a while. A plain timer:
+  // the control is open from construction, and a map that moves every frame is rarely 'idle'.
+  setTimeout(
+    () =>
+      container
+        .querySelector('.maplibregl-compact-show')
+        ?.classList.remove('maplibregl-compact-show'),
+    8000,
+  );
   map.setStyle(STYLE_URL, {
     transformStyle: (_prev, next) => ({
       ...next,

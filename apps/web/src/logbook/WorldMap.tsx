@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef } from 'react';
 import type { LogEntry } from './entry';
+import { t } from '../i18n';
 
 setWorkerUrl(workerUrl);
 
@@ -43,7 +44,7 @@ export default function WorldMap({ entries }: { entries: LogEntry[] }) {
         attributionControl: { compact: true },
       });
     } catch {
-      el.textContent = 'Harita bu cihazda açılamadı (WebGL yok).';
+      el.textContent = t().logbook.worldNoGl;
       return;
     }
     map.on('style.load', () => {
@@ -110,7 +111,7 @@ export default function WorldMap({ entries }: { entries: LogEntry[] }) {
     <div
       ref={ref}
       role="img"
-      aria-label={`Benim dünyam: ${entries.length} uçuş haritada`}
+      aria-label={t().logbook.world(entries.length)}
       className="h-[60vh] w-full overflow-hidden rounded-lg bg-[#0b1220]"
     />
   );

@@ -8,6 +8,7 @@ import { useWakeLock } from '../session/useWakeLock';
 import { fetchAircraft, toFix } from './client';
 import { LiveTracker } from './tracker';
 import { usePoll } from './usePoll';
+import { t } from '../i18n';
 
 const FlightView = lazy(() => import('../flight/FlightView'));
 
@@ -40,6 +41,8 @@ export function LiveSession({
 }: Props) {
   useWakeLock(wakeLock);
   const [tracker] = useState(() => new LiveTracker(initial.live.lastFix, origin, dest));
+  // Boarded seconds ago (not a reload of a flight in progress): greet the passenger.
+  const [welcome] = useState(() => Date.now() - initial.startedAt < 15_000);
   const flightRef = useRef(initial);
   const save = useCallback((live: Partial<LiveLink>) => {
     const f = flightRef.current;
@@ -92,7 +95,7 @@ export function LiveSession({
   );
 
   return (
-    <Suspense fallback={<p className="p-6 font-mono">Harita yükleniyor…</p>}>
+    <Suspense fallback={<p className="p-6 font-mono">{t().common.loadingMap}</p>}>
       <FlightView
         plan={plan}
         title={`${origin.iata} → ${dest.iata} · ${initial.live.callsign}`}
@@ -103,6 +106,8 @@ export function LiveSession({
         onArrive={arrive}
         onCancel={onCancel}
         live={live}
+        dest={dest}
+        welcome={welcome}
       />
     </Suspense>
   );

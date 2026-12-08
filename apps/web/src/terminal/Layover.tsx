@@ -2,6 +2,7 @@ import type { Airport } from '@skyfocus/flight-core';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { formatRemaining } from '../flight/labels';
 import { armAlarm } from '../session/alarm';
+import { t, useT } from '../i18n';
 import { notify } from '../session/notify';
 
 const Scenery = lazy(() => import('./Scenery'));
@@ -16,11 +17,12 @@ interface Props {
 /** Layover = break (spec §6.1-9): the camera drifts over the city; then the board opens from here. */
 export function Layover({ airport, endsAt, long, onDone }: Props) {
   const [left, setLeft] = useState(() => Math.max(0, endsAt - Date.now()));
+  const d = useT().layover;
 
   useEffect(() => {
     const id = setInterval(() => setLeft(Math.max(0, endsAt - Date.now())), 1000);
     armAlarm(endsAt, () => {
-      notify('Mola bitti — sıradaki uçuşun seni bekliyor.');
+      notify(t().notify.breakOver);
       onDone();
     });
     return () => {
@@ -35,14 +37,10 @@ export function Layover({ airport, endsAt, long, onDone }: Props) {
         <Scenery lat={airport.lat} lon={airport.lon} mode="city" />
       </Suspense>
       <p className="font-mono text-sm tracking-widest text-[var(--sf-amber)]">
-        {long ? 'GECE KONAKLAMASI' : 'AKTARMA'} · {airport.iata}
+        {long ? d.night : d.layover} · {airport.iata}
       </p>
       <h1 className="text-3xl">{airport.city || airport.name}</h1>
-      <p className="opacity-80">
-        {long
-          ? 'Dört uçuşu tamamladın. Uzun bir mola ver: su iç, yürü, gözlerini dinlendir.'
-          : 'Kısa bir mola: kalk, gerin, ekrandan uzaklaş.'}
-      </p>
+      <p className="opacity-80">{long ? d.longText : d.shortText}</p>
       <div className="font-mono text-6xl tabular-nums" aria-live="off" data-testid="layover-left">
         {formatRemaining(left / 1000)}
       </div>
@@ -51,7 +49,7 @@ export function Layover({ airport, endsAt, long, onDone }: Props) {
         onClick={onDone}
         className="rounded bg-white/10 px-4 py-3 font-mono backdrop-blur-sm hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
       >
-        {left > 0 ? 'Molayı bitir, kalkışlara git' : 'Kalkışlara git'}
+        {left > 0 ? d.endEarly : d.go}
       </button>
     </main>
   );

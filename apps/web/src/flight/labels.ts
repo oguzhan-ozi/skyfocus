@@ -1,16 +1,5 @@
 import type { FlightPhase } from '@skyfocus/flight-core';
-
-// shortcut: Turkish-only labels until i18n lands in M11.
-export const PHASE_TR: Record<FlightPhase, string> = {
-  TAXI_OUT: 'Taksi',
-  TAKEOFF: 'Kalkış',
-  CLIMB: 'Tırmanış',
-  CRUISE: 'Seyir',
-  DESCENT: 'Alçalma',
-  APPROACH: 'Yaklaşma',
-  LANDING: 'İniş',
-  TAXI_IN: 'Taksi',
-};
+import { locale, t } from '../i18n';
 
 export function formatRemaining(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
@@ -26,20 +15,16 @@ export function altitudeLabel(altFt: number, phase: FlightPhase): string {
     : `${Math.round(altFt / 100) * 100} ft`;
 }
 
-/** "48 dk", "1 sa 06 dk" — ticket and board durations. */
-export function formatDuration(sec: number): string {
-  const m = Math.round(sec / 60);
-  const h = Math.floor(m / 60);
-  return h > 0 ? `${h} sa ${String(m % 60).padStart(2, '0')} dk` : `${m} dk`;
-}
+/** "48 dk", "1 sa 06 dk" ("48 min", "1 h 06 min") — ticket and board durations. */
+export const formatDuration = (sec: number): string => t().common.duration(Math.round(sec / 60));
 
 /** Wall-clock time at an airport, e.g. "14:05". Falls back to the device zone for an unknown zone. */
 export function localTime(date: Date, tz: string): string {
   const opts = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
   try {
-    return new Intl.DateTimeFormat('tr-TR', { ...opts, timeZone: tz }).format(date);
+    return new Intl.DateTimeFormat(locale(), { ...opts, timeZone: tz }).format(date);
   } catch {
-    return new Intl.DateTimeFormat('tr-TR', opts).format(date);
+    return new Intl.DateTimeFormat(locale(), opts).format(date);
   }
 }
 

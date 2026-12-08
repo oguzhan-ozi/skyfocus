@@ -178,3 +178,48 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Tüm verileri sil:** onaydan sonra IndexedDB veritabanı silinir, sayfa yeniden yüklenir.
 - **Benim dünyam:** ayrı, tembel yüklenen MapLibre globe (OpenFreeMap), uçuşlar büyük daire yayları (antimeridyende kesintisiz), havalimanları nokta + IATA. Tamamlanmayan uçuşlar gri.
 - `appVersion`, `apps/web/package.json` `version` alanından (`__APP_VERSION__`, Vite `define`) gelir; M9 ile 0.9.0.
+
+## 2026-12-09 · D18 · PWA, offline Mod A, mobil arayüz (M10)
+
+- **Service worker:** `vite-plugin-pwa` 2 (Workbox `generateSW`). Ön-önbellek: uygulama kabuğu, `data/airports.min.json`, uçak modelleri, yalnızca Latin font alt kümeleri (~4,6 MB). Mod A internetsiz baştan sona çalışır; harita, daha önce görülen karolardan gelir.
+- **Karo önbelleği (§0.1, OpenFreeMap koşulları):** ön-indirme yok, karolar yalnızca kullanıcı gördükçe önbelleğe alınır. Kaynak başına ayrı önbellek ve sınır, 30 gün ömür, kota dolarsa temizlenir: vektör 1.500, uydu 1.500, arazi 400, gece ışıkları 400; stil/font/sprite 300 (stale-while-revalidate). Yalnızca 200 yanıtlar saklanır.
+- **Canlı veri asla önbelleğe alınmaz** (adsb proxy, adsbdb): eski konum, konumsuzluktan kötüdür. SW bu isteklere dokunmaz, bu yüzden e2e sahte yanıtları da çalışmaya devam eder. Çevrimdışıyken Mod B kartı devre dışıdır ve nedenini söyler.
+- **Güncelleme akışı:** `registerType: 'prompt'`, `skipWaiting`/`clientsClaim` yok. Yeni sürüm hazır olunca "Yeni sürüm hazır · Yenile" bildirimi çıkar, ama **uçuşta (`flight`, `live`) gizlidir**; terminal, varış ya da molada görünür. Uygulama kendiliğinden asla yenilenmez.
+- **Mobil:** dar ekranda (≤ 640 px) MapLibre'nin "i" düğmeli atıfı kullanılır. Atıf önce açık görünür, 8 sn sonra katlanır; MapLibre bunu normalde ilk sürüklemede yapar ama bu haritayı kendimiz yörüngelediğimiz için o olay hiç gelmez. Geniş ekranda atıf eskisi gibi hep açık. İki parmakla yakınlaştırma (pinch) eklendi. HUD ve uçuş düğmeleri çentik/güvenli alanı hesaba katar, düğmeler dar ekranda alt satıra kayar. İkonlar `favicon.svg`'den üretildi (`@vite-pwa/assets-generator` minimal-2023): 64/192/512, maskable 512, apple-touch 180.
+- **Sapma: "Lighthouse PWA" kabul kriteri yerine e2e.** Lighthouse 12'den beri PWA kategorisi yok. Yerine `pwa.e2e.ts` (manifest: standalone, 192/512 + maskable ikon) ve offline e2e (SW kurulur → ağ kesilir → yenileme → Mod A uçuşu başlar) kullanılıyor. `mobile.e2e.ts` (Pixel 7 görüntü alanı + dokunma): atıf katlanıyor, düğmeye üstü kapanmadan dokunulabiliyor.
+- **Hâlâ ertelenen:** kaydırarak (swipe) kamera modu değiştirme (D16). Tek parmak sürükleme yörüngeye ayrıldığı için çakışır; 🎥 düğmesi mobilde çalışıyor.
+- **Bilinen:** `npm audit` 4 orta düzey uyarı, yalnızca build sırasında çalışan `workbox-build` → `glob`/`minimatch` zincirinde; tarayıcıya gitmez. Önerilen `--force` düzeltmesi eklentiyi eski sürüme düşürüyor, uygulanmadı.
+
+## 2026-12-09 · D19 · Ses, TR/EN, erişilebilirlik (M11)
+
+- **Dil:** bağımlılık yok. Sözlükler PLAN'daki `locales/*.json` yerine TypeScript (`apps/web/src/i18n/tr.ts`, `en.ts`). `en`, `typeof tr` tipinde olduğundan eksik ya da fazla anahtar derleme hatası verir. Değişken içeren metinler fonksiyon olarak yazıldı. Türkçe cümleler şehir adına ek gerektirmeyecek şekilde kuruldu ("İstanbul'a" yerine "varış: İstanbul"). Seçim `localStorage` `skyfocus.lang`'de tutulur: ilk boyamadan önce eşzamanlı okunabilsin diye IndexedDB'de değil. Kayıt yoksa tarayıcı dili kullanılır (`tr*` ise Türkçe, değilse İngilizce). `<html lang>` seçimi izler; tarih, saat ve sayılar `tr-TR`/`en-US` biçimindedir. Pasaport damgasındaki "GİRİŞ · ARRIVED" bilerek iki dilli kaldı. Dil tercihi yedeğe girmez, cihaza özgüdür. "Tüm verilerimi sil" artık `localStorage`'ı da temizler.
+- **Ses:** dosya yok, her şey tarayıcıda üretilir.
+  - Kabin uğultusu: Web Audio kahverengi gürültü → alçak geçiren filtre. Seviye ve filtre faza göre yumuşakça değişir: kalkışta en yüksek, seyirde orta, taksi sırasında en düşük.
+  - Kemer işareti değişince tek tonlu ding çalar. Mod B'de irtifa 10.000 ft civarında oynayabildiği için en fazla dakikada bir.
+  - Anonslar: iki tonlu ding-dong, ardından Web Speech. Dört anons var: biniş, seyir, alçalma, iniş; her biri uçuş başına bir kez. Biniş anonsu yalnızca gerçek binişte çalar, sayfa yenilenince tekrarlanmaz.
+  - Ayar: `sound` (IndexedDB), varsayılan açık; 🔊 düğmesi ve M tuşuyla değişir. Yedek şeması değişmedi: ayar anahtarları `SETTING_KEYS`'ten gelir, eski yedekler geçerli kalır, `schemaVersion` 1.
+  - Ses bağlamı biniş tıklamasında açılır (iOS bunu ister). Sayfa yenilenince ilk dokunuş ya da tuşla devam eder. Uğultu çalmıyorken pil için askıya alınır.
+  - Seçili dilde konuşma sesi yoksa anons atlanır: yanlış dilde okunmaktansa sessiz kalmak daha iyi. Tarayıcı hiç ses listelemiyorsa seçim tarayıcıya bırakılır.
+- **Bildirim düzeltmesi:** varış bildirimi önce service worker kaydından gönderilir (`showNotification`), çünkü Android Chrome `new Notification()` desteklemiyor. Service worker yoksa eski yol kullanılır.
+- **Erişilebilirlik:** her ekran e2e akışlarının içinde axe ile (`@axe-core/playwright`, WCAG 2.1 A/AA) taranır. Taranan durumlar:
+  - terminal: ilk açılış, sonuçsuz arama listesi, havalimanı seçili
+  - kalkış tahtası; koltuk haritası açık biniş kartı
+  - bekleme turundaki uçuş; varış; aktarma
+  - seyir defterinin dört sekmesi
+  - canlı liste, canlı uçuş, kota hatası
+
+  Kontrol "soft" çalışır: tek koşuda tüm ekranların sorunlarını listeler. Bulunan ve düzeltilenler:
+  - Biniş kartında %50–60 opaklıktaki yazıların kontrastı 4,1:1'di; %70 ile 5,7:1 oldu.
+  - 3B görünüm `role="img"` iken içinde harita atıf bağlantıları vardı (nested-interactive). Rol `region` yapıldı.
+  - Kalkış tahtası ve canlı liste satırlarının `aria-label`'ı görünen metni içermiyordu (WCAG 2.5.3): sesli komutla satırda yazanı söyleyen kullanıcı onu seçemezdi. Etiket kaldırıldı, satırın adı artık ekrandaki metni.
+  - Havalimanı listesindeki "Sonuç yok" satırı, `listbox` içinde çıplak bir `<li>` idi. Devre dışı `option` yapıldı.
+
+- **Klavye:** oklar kamerayı döndürür, + ve − yakınlaştırır; fare ve dokunmatik yörüngenin klavye karşılığı. Kısayollar `aria-keyshortcuts` ile duyurulur.
+- **Hata düzeltmeleri:**
+  - Havalimanı kutusu ilk arama sonucu gelmeden "Sonuç yok" diyordu; yavaş telefonda 935 KB'lık indeks yüklenirken birkaç saniye sürer. Artık cevap gelene kadar "Aranıyor…" yazar.
+  - Mobilde atıfın katlanması haritanın `idle` olmasını bekliyordu; her karede hareket eden haritada bu gecikebiliyordu. Yerine düz 8 sn zamanlayıcı kondu.
+- **Testler:**
+  - Playwright `locale: 'tr-TR'`, çünkü arayüz tarayıcı dilini izler.
+  - `i18n.e2e.ts`: dil değişir, sayfa yenilenince korunur; İngilizce tarayıcıda uygulama İngilizce açılır.
+  - `cabin.e2e.ts`: anonslar sırayla ve doğru dilde gelir (`speechSynthesis` kaydedilir). M sesi kapatır, ayar yenilemeden sonra korunur.
+  - Paralel WebGL testleri CPU'yu paylaştığı için `expect` zaman aşımı 10 sn yapıldı; 90 dakikalık mutlu yol `test.slow()` ile işaretlendi.

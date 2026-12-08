@@ -51,6 +51,7 @@ export const SETTING_KEYS = [
   'journeyLegs',
   'imagery',
   'cameraMode',
+  'sound',
 ] as const;
 
 export interface Setting {
@@ -137,4 +138,9 @@ export async function deleteAllData(): Promise<void> {
   db?.close();
   db = null;
   await Dexie.delete('skyfocus');
+  try {
+    localStorage.clear(); // the language choice lives here
+  } catch {
+    // storage blocked: nothing stored there either
+  }
 }

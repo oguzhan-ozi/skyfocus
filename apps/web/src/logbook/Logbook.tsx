@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { formatDuration } from '../flight/labels';
+import { getLang, locale, t, useT } from '../i18n';
 import { Stamp } from '../passport/Stamp';
 import { deleteAllData, importData, listFlights, listSettings } from '../session/db';
 import { backupFileName, makeBackup, parseBackup, type Backup } from './backup';
@@ -7,25 +8,17 @@ import { heatmap, stampsOf, stats, type LogEntry } from './entry';
 
 const WorldMap = lazy(() => import('./WorldMap'));
 
-const TABS = [
-  ['summary', 'Özet'],
-  ['world', 'Benim dünyam'],
-  ['passport', 'Pasaport'],
-  ['data', 'Veri'],
-] as const;
-type Tab = (typeof TABS)[number][0];
+const TABS = ['summary', 'world', 'passport', 'data'] as const;
+type Tab = (typeof TABS)[number];
 
-const STATUS_TR: Record<LogEntry['status'], string> = {
-  completed: 'indi',
-  diverted: 'geri döndü',
-  left: 'uçaktan inildi',
-};
-const day = (t: number) =>
-  new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(t);
-const km = (nm: number) => Math.round(nm * 1.852).toLocaleString('tr-TR');
+const day = (ms: number) =>
+  new Intl.DateTimeFormat(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }).format(
+    ms,
+  );
+const km = (nm: number) => Math.round(nm * 1.852).toLocaleString(locale());
 const countryName = (code: string) => {
   try {
-    return new Intl.DisplayNames(['tr'], { type: 'region' }).of(code) ?? code;
+    return new Intl.DisplayNames([getLang()], { type: 'region' }).of(code) ?? code;
   } catch {
     return code;
   }
@@ -37,6 +30,8 @@ export default function Logbook({ onBack }: { onBack: () => void }) {
   const [entries, setEntries] = useState<LogEntry[] | null>(null);
   const reload = () => void listFlights().then(setEntries);
   useEffect(reload, []);
+  const dict = useT();
+  const d = dict.logbook;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-4xl flex-col gap-6 p-4 sm:p-6">
@@ -44,15 +39,15 @@ export default function Logbook({ onBack }: { onBack: () => void }) {
         <button
           type="button"
           onClick={onBack}
-          aria-label="Terminale dön"
+          aria-label={dict.common.backToTerminal}
           className="rounded px-2 py-1 font-mono text-xl opacity-70 hover:opacity-100"
         >
           ←
         </button>
-        <h1 className="font-mono text-xl tracking-widest text-[var(--sf-amber)]">SEYİR DEFTERİ</h1>
+        <h1 className="font-mono text-xl tracking-widest text-[var(--sf-amber)]">{d.title}</h1>
       </header>
-      <div role="tablist" aria-label="Seyir defteri bölümleri" className="flex flex-wrap gap-2">
-        {TABS.map(([id, label]) => (
+      <div role="tablist" aria-label={d.sections} className="flex flex-wrap gap-2">
+        {TABS.map((id) => (
           <button
             key={id}
             type="button"
@@ -63,18 +58,18 @@ export default function Logbook({ onBack }: { onBack: () => void }) {
             onClick={() => setTab(id)}
             className="rounded px-3 py-1 font-mono text-sm bg-white/10 aria-selected:bg-[var(--sf-amber)] aria-selected:text-black"
           >
-            {label}
+            {d.tabs[id]}
           </button>
         ))}
       </div>
       <section id="logbook-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {entries === null ? (
-          <p className="font-mono opacity-70">Yükleniyor…</p>
+          <p className="font-mono opacity-70">{dict.common.loading}</p>
         ) : tab === 'summary' ? (
           <Summary entries={entries} />
         ) : tab === 'world' ? (
           entries.length ? (
-            <Suspense fallback={<p className="font-mono opacity-70">Harita yükleniyor…</p>}>
+            <Suspense fallback={<p className="font-mono opacity-70">{dict.common.loadingMap}</p>}>
               <WorldMap entries={entries} />
             </Suspense>
           ) : (
@@ -90,49 +85,48 @@ export default function Logbook({ onBack }: { onBack: () => void }) {
   );
 }
 
-const Empty = () => (
-  <p className="opacity-80">Henüz uçuş yok. İlk uçuşunu tamamladığında burada görünecek.</p>
-);
+const Empty = () => <p className="opacity-80">{t().logbook.empty}</p>;
 
 function Summary({ entries }: { entries: LogEntry[] }) {
   if (!entries.length) return <Empty />;
+  const d = t().logbook;
   const s = stats(entries);
   const cells: [string, string][] = [
-    ['Toplam odak', formatDuration(s.focusSec)],
-    ['Uçuş', `${s.flights} (A ${s.modeA} · B ${s.modeB})`],
-    ['Mesafe', `${km(s.distanceNm)} km · ${s.distanceNm.toLocaleString('tr-TR')} nm`],
+    [d.totalFocus, formatDuration(s.focusSec)],
+    [d.flights, `${s.flights} (A ${s.modeA} · B ${s.modeB})`],
+    [d.distance, `${km(s.distanceNm)} km · ${s.distanceNm.toLocaleString(locale())} nm`],
     [
-      'En uzun uçuş',
+      d.longest,
       s.longest
         ? `${s.longest.origin.iata} → ${s.longest.dest.iata} · ${formatDuration(s.longest.focusSec)}`
         : '—',
     ],
-    ['Ülke', String(s.countries.length)],
-    ['Şehir', String(s.cities.length)],
+    [d.countries, String(s.countries.length)],
+    [d.cities, String(s.cities.length)],
   ];
   return (
     <div className="flex flex-col gap-6">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {cells.map(([k, v]) => (
           <div key={k} className="rounded-lg bg-[#0b1220] p-4 ring-1 ring-white/10">
-            <dt className="text-xs tracking-widest opacity-60">{k.toLocaleUpperCase('tr')}</dt>
+            <dt className="text-xs tracking-widest opacity-60">{k.toLocaleUpperCase(locale())}</dt>
             <dd className="font-mono text-lg">{v}</dd>
           </div>
         ))}
       </dl>
       <Heatmap entries={entries} />
       <p className="text-sm opacity-80">
-        <span className="opacity-60">Ziyaret edilen şehirler: </span>
+        <span className="opacity-60">{d.visited}</span>
         {s.cities.join(' · ')}
       </p>
       <table className="w-full font-mono text-sm">
-        <caption className="pb-2 text-left text-xs tracking-widest opacity-60">SON UÇUŞLAR</caption>
+        <caption className="pb-2 text-left text-xs tracking-widest opacity-60">{d.recent}</caption>
         <thead className="text-left text-xs opacity-60">
           <tr>
-            <th className="py-1 font-normal">Tarih</th>
-            <th className="font-normal">Rota</th>
-            <th className="font-normal">Odak</th>
-            <th className="hidden font-normal sm:table-cell">Durum</th>
+            <th className="py-1 font-normal">{d.cols[0]}</th>
+            <th className="font-normal">{d.cols[1]}</th>
+            <th className="font-normal">{d.cols[2]}</th>
+            <th className="hidden font-normal sm:table-cell">{d.cols[3]}</th>
           </tr>
         </thead>
         <tbody>
@@ -147,7 +141,7 @@ function Summary({ entries }: { entries: LogEntry[] }) {
                   {e.mode === 'B' && <span className="opacity-60"> · {e.callsign}</span>}
                 </td>
                 <td>{formatDuration(e.focusSec)}</td>
-                <td className="hidden opacity-70 sm:table-cell">{STATUS_TR[e.status]}</td>
+                <td className="hidden opacity-70 sm:table-cell">{d.status[e.status]}</td>
               </tr>
             ))}
         </tbody>
@@ -156,8 +150,8 @@ function Summary({ entries }: { entries: LogEntry[] }) {
   );
 }
 
-const WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 function Heatmap({ entries }: { entries: LogEntry[] }) {
+  const d = t().logbook;
   const [now] = useState(() => Date.now());
   const days = heatmap(entries, now, 12);
   const level = (sec: number) =>
@@ -165,22 +159,22 @@ function Heatmap({ entries }: { entries: LogEntry[] }) {
   const COLORS = ['#ffffff12', '#ffb54740', '#ffb54780', '#ffb547c0', '#ffb547'];
   return (
     <figure className="flex flex-col gap-2">
-      <figcaption className="text-xs tracking-widest opacity-60">SON 12 HAFTA</figcaption>
+      <figcaption className="text-xs tracking-widest opacity-60">{d.last12}</figcaption>
       <div className="flex gap-2">
         <div aria-hidden className="grid grid-rows-7 gap-1 text-[10px] leading-3 opacity-60">
-          {WEEKDAYS.map((d) => (
-            <span key={d}>{d}</span>
+          {d.weekdays.map((w) => (
+            <span key={w}>{w}</span>
           ))}
         </div>
         <div className="grid grid-flow-col grid-rows-7 gap-1">
-          {days.map((d) => (
+          {days.map((x) => (
             <span
-              key={d.date}
+              key={x.date}
               role="img"
-              aria-label={`${d.date}: ${d.sec ? formatDuration(d.sec) : 'odak yok'}`}
-              title={`${d.date}: ${d.sec ? formatDuration(d.sec) : 'odak yok'}`}
+              aria-label={`${x.date}: ${x.sec ? formatDuration(x.sec) : d.noFocus}`}
+              title={`${x.date}: ${x.sec ? formatDuration(x.sec) : d.noFocus}`}
               className="h-3 w-3 rounded-sm"
-              style={{ background: COLORS[level(d.sec)] }}
+              style={{ background: COLORS[level(x.sec)] }}
             />
           ))}
         </div>
@@ -191,12 +185,7 @@ function Heatmap({ entries }: { entries: LogEntry[] }) {
 
 function Passport({ entries }: { entries: LogEntry[] }) {
   const stamps = stampsOf(entries);
-  if (!stamps.length)
-    return (
-      <p className="opacity-80">
-        Pasaportun boş. Bir uçuşu tamamladığında ülkenin damgası basılır.
-      </p>
-    );
+  if (!stamps.length) return <p className="opacity-80">{t().logbook.passportEmpty}</p>;
   return (
     <ul className="grid grid-cols-2 gap-6 rounded-lg bg-[#f4efe3] p-6 text-black sm:grid-cols-4">
       {stamps.map((s) => (
@@ -236,6 +225,8 @@ function Data({ entries, onChanged }: { entries: LogEntry[]; onChanged: () => vo
   const [pending, setPending] = useState<Backup | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const dict = t();
+  const d = dict.logbook;
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -248,27 +239,19 @@ function Data({ entries, onChanged }: { entries: LogEntry[]; onChanged: () => vo
   const apply = async (how: 'merge' | 'replace') => {
     if (!pending) return;
     if (how === 'replace') {
-      if (
-        !confirm(
-          'Buradaki tüm uçuşlar ve ayarlar yedekteki verilerle değiştirilecek. Önce mevcut verilerin yedeği indirilecek. Devam edilsin mi?',
-        )
-      )
-        return;
+      if (!confirm(d.confirmReplace)) return;
       await saveFile(await currentBackup());
     }
     try {
       const n = await importData(pending.flights, pending.settings, how);
       setMsg({
         ok: true,
-        text: how === 'merge' ? `${n} yeni uçuş eklendi.` : `Veriler değiştirildi (${n} uçuş).`,
+        text: how === 'merge' ? d.merged(n) : d.replaced(n),
       });
       setPending(null);
       onChanged();
     } catch {
-      setMsg({
-        ok: false,
-        text: 'Veriler kaydedilemedi (tarayıcı depolaması kullanılamıyor). Hiçbir şey değişmedi.',
-      });
+      setMsg({ ok: false, text: d.saveFailed });
     }
   };
 
@@ -277,23 +260,20 @@ function Data({ entries, onChanged }: { entries: LogEntry[]; onChanged: () => vo
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">Yedekle</h2>
-        <p className="text-sm opacity-80">
-          {entries.length} uçuş ve ayarların tek bir JSON dosyasına kaydedilir. Veriler yalnızca bu
-          cihazda; başka bir cihaza taşımak için bu dosyayı kullan.
-        </p>
+        <h2 className="font-semibold">{d.backup}</h2>
+        <p className="text-sm opacity-80">{d.backupText(entries.length)}</p>
         <button
           type="button"
           className={`${btn} self-start`}
           onClick={() => void currentBackup().then(saveFile)}
         >
-          Yedeği indir
+          {d.download}
         </button>
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">Geri yükle</h2>
+        <h2 className="font-semibold">{d.restore}</h2>
         <label className="text-sm opacity-80">
-          Yedek dosyası seç
+          {d.pickFile}
           <input
             ref={input}
             type="file"
@@ -305,25 +285,24 @@ function Data({ entries, onChanged }: { entries: LogEntry[]; onChanged: () => vo
         {pending && (
           <div className="flex flex-col gap-2 rounded-lg bg-[#0b1220] p-4 ring-1 ring-[var(--sf-amber)]">
             <p className="text-sm">
-              Yedek: {pending.flights.length} uçuş,{' '}
-              {new Date(pending.exportedAt).toLocaleString('tr-TR')} tarihli (sürüm{' '}
-              {pending.appVersion}).
+              {d.pending(
+                pending.flights.length,
+                new Date(pending.exportedAt).toLocaleString(locale()),
+                pending.appVersion,
+              )}
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btn} onClick={() => void apply('merge')}>
-                Birleştir
+                {d.merge}
               </button>
               <button type="button" className={btn} onClick={() => void apply('replace')}>
-                Değiştir…
+                {d.replace}
               </button>
               <button type="button" className={btn} onClick={() => setPending(null)}>
-                Vazgeç
+                {dict.common.cancel}
               </button>
             </div>
-            <p className="text-xs opacity-60">
-              Birleştir: aynı uçuşlar atlanır, ayarların korunur. Değiştir: buradaki her şey
-              yedektekiyle değişir.
-            </p>
+            <p className="text-xs opacity-60">{d.mergeHelp}</p>
           </div>
         )}
         {msg && (
@@ -336,19 +315,17 @@ function Data({ entries, onChanged }: { entries: LogEntry[]; onChanged: () => vo
         )}
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">Tüm verilerimi sil</h2>
-        <p className="text-sm opacity-80">
-          Seyir defteri, pasaport, ayarlar ve süren uçuş bu cihazdan silinir. Geri alınamaz.
-        </p>
+        <h2 className="font-semibold">{d.deleteAll}</h2>
+        <p className="text-sm opacity-80">{d.deleteText}</p>
         <button
           type="button"
           className={`${btn} self-start text-red-300 ring-red-400/40`}
           onClick={() => {
-            if (!confirm('Tüm SkyFocus verilerin bu cihazdan silinecek. Emin misin?')) return;
+            if (!confirm(d.confirmDelete)) return;
             void deleteAllData().then(() => location.reload());
           }}
         >
-          Tüm verilerimi sil
+          {d.deleteAll}
         </button>
       </section>
     </div>

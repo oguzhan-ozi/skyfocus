@@ -1,5 +1,6 @@
 import type { Airport } from '@skyfocus/flight-core';
 import { useEffect, useId, useState } from 'react';
+import { useT } from '../i18n';
 import { searchAirports } from '../search/client';
 
 interface Props {
@@ -14,11 +15,15 @@ const display = (a: Airport) => `${a.iata} · ${a.city || a.name}`;
 /** Airport search box (WAI-ARIA combobox): type, pick with mouse/touch or ↑ ↓ Enter, Esc closes. */
 export function AirportField({ label, value, onChange, autoFocus }: Props) {
   const id = useId();
+  const d = useT().airportField;
   const [query, setQuery] = useState(value ? display(value) : '');
   const [results, setResults] = useState<Airport[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [error, setError] = useState(false);
+  // The query `results` answer: until the first search returns (the index loads on a slow phone for
+  // a few seconds) the list says "searching", not "no results".
+  const [answered, setAnswered] = useState<string | null>(null);
 
   // Keep the text in sync when the parent sets the value (swap, "continue from here").
   const [shown, setShown] = useState(value);
@@ -34,6 +39,7 @@ export function AirportField({ label, value, onChange, autoFocus }: Props) {
       .then((r) => {
         if (stale) return;
         setResults(r);
+        setAnswered(query);
         setActive(0);
         setError(false);
       })
@@ -82,7 +88,7 @@ export function AirportField({ label, value, onChange, autoFocus }: Props) {
         autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
-        placeholder="Şehir, havalimanı ya da kod: istanbul, AYT, LTFM…"
+        placeholder={d.placeholder}
         className="rounded bg-white/10 px-3 py-3 font-mono text-base outline-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)]"
         value={query}
         onChange={(e) => {
@@ -100,11 +106,21 @@ export function AirportField({ label, value, onChange, autoFocus }: Props) {
         <ul
           id={listId}
           role="listbox"
-          aria-label={`${label} sonuçları`}
+          aria-label={d.results(label)}
           className="absolute top-full z-10 mt-1 max-h-80 w-full overflow-auto rounded bg-[#131c2e] font-mono text-sm shadow-xl ring-1 ring-white/10"
         >
-          {error && <li className="px-3 py-2 opacity-70">Arama şu an çalışmıyor.</li>}
-          {!error && results.length === 0 && <li className="px-3 py-2 opacity-70">Sonuç yok</li>}
+          {error && <li className="px-3 py-2 opacity-70">{d.searchDown}</li>}
+          {!error && results.length === 0 && (
+            // An option, not a bare <li>: a listbox may only hold options.
+            <li
+              role="option"
+              aria-disabled="true"
+              aria-selected={false}
+              className="px-3 py-2 opacity-70"
+            >
+              {answered === query ? d.noResults : d.searchingAirports}
+            </li>
+          )}
           {results.map((a, i) => (
             <li
               key={a.iata}

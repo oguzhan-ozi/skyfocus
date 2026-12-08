@@ -1,0 +1,18 @@
+import { devices, expect, test } from '@playwright/test';
+
+// Phone viewport + touch (not the whole device: its `defaultBrowserType` can't be set per file).
+const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7'];
+test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
+
+test('phone: attribution folds away and the flight controls are tappable', async ({ page }) => {
+  await page.goto('/?debug=1&demo=AYT-IST&t=1500');
+  await expect(page.getByTestId('remaining')).toBeVisible({ timeout: 20_000 });
+  // Narrow screens get MapLibre's (i) attribution; it starts open, then folds so it can't cover controls.
+  await expect(page.locator('.maplibregl-ctrl-attrib.maplibregl-compact')).toHaveCount(1);
+  await expect(page.locator('.maplibregl-compact-show')).toHaveCount(0, { timeout: 20_000 });
+
+  await page.touchscreen.tap(200, 400); // controls auto-hide; a tap brings them back
+  // A plain click (no force) fails if anything overlaps the button.
+  await page.getByRole('button', { name: 'Duraklat' }).click();
+  await expect(page.getByRole('button', { name: 'Devam et' })).toBeVisible();
+});

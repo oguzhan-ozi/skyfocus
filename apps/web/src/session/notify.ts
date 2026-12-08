@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 /** Ask once, from the "start flight" click (browsers require a user gesture). */
 export function requestNotificationPermission(): void {
   if ('Notification' in window && Notification.permission === 'default') {
@@ -9,13 +11,19 @@ export function requestNotificationPermission(): void {
 export function notify(body: string): void {
   if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted')
     return;
-  try {
-    new Notification('SkyFocus', { body, tag: 'skyfocus' });
-  } catch {
-    // shortcut: Android Chrome forbids `new Notification()` without a service worker; switch to
-    // registration.showNotification when the PWA service worker lands in M10.
-  }
+  const options = { body, tag: 'skyfocus', icon: '/pwa-192x192.png' };
+  // Android Chrome only allows notifications through the service worker; desktop works either way.
+  const viaWorker = navigator.serviceWorker?.getRegistration().then((r) => {
+    if (!r) throw new Error('no service worker');
+    return r.showNotification('SkyFocus', options);
+  });
+  void (viaWorker ?? Promise.reject(new Error('no service worker'))).catch(() => {
+    try {
+      new Notification('SkyFocus', options);
+    } catch {
+      // no way to notify on this browser; the arrival screen still shows
+    }
+  });
 }
 
-export const notifyArrival = (city: string) =>
-  notify(`${city} varış kapısındasınız — odak oturumu tamamlandı.`);
+export const notifyArrival = (city: string) => notify(t().notify.arrival(city));

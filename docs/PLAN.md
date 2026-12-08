@@ -1,6 +1,6 @@
 # SkyFocus — Plan
 
-Durum: **M0–M9 tamam, sıradaki M10**. Bu dosya mimariyi, klasör yapısını ve milestone sırasını tanımlar. Karar gerekçeleri `DECISIONS.md`'de, dış kaynakların koşulları `DATA_SOURCES.md`'de.
+Durum: **M0–M11 tamam, sıradaki M12**. Bu dosya mimariyi, klasör yapısını ve milestone sırasını tanımlar. Karar gerekçeleri `DECISIONS.md`'de, dış kaynakların koşulları `DATA_SOURCES.md`'de.
 
 ## 1. Plan öncesi doğrulanan gerçekler (2026-12-03)
 
@@ -41,7 +41,7 @@ apps/web (React PWA)
  ├─ db/            Dexie şeması (sürümlü), export/import (zod)
  ├─ live/          adsb proxy istemcisi + adsbdb rota istemcisi + polling/backoff
  ├─ audio/         Web Audio prosedürel uğultu + ding, Web Speech anons
- └─ locales/       tr.json, en.json
+ └─ i18n/          tr.ts, en.ts (tipli sözlük, JSON değil — D19)
 
 packages/flight-core (saf TS, DOM yok, three yok)
  ├─ geodesy.ts     geographiclib-geodesic sarmalayıcıları
@@ -85,7 +85,7 @@ Her milestone sonunda: `typecheck`, `lint`, `test` yeşil + kısa özet bu dosya
 | M7  | Mod B: proxy, adsbdb rota, kalan süre, yumuşatma, fallback, kota/backoff                                                                                                                                  | `live.ts` testleri sahte ADS-B ile                       |
 | M8  | İrtifa katman geçişi, gece/gündüz, ışıklar, 5 kamera, LOD                                                                                                                                                 | elle doğrulama                                           |
 | M9  | Dexie sürümleme, logbook, Benim dünyam, damgalar, export/import, veri silme                                                                                                                               | import/migration testleri                                |
-| M10 | PWA, offline Mod A, tile cache limitleri, mobil UI, güncelleme akışı                                                                                                                                      | Lighthouse PWA + offline e2e                             |
+| M10 | PWA, offline Mod A, tile cache limitleri, mobil UI, güncelleme akışı                                                                                                                                      | manifest + offline + mobil e2e (Lighthouse PWA yok, D18) |
 | M11 | Ses, TR/EN, klavye/ARIA                                                                                                                                                                                   | axe e2e                                                  |
 | M12 | Performans ölçümü, visualizer, bellek testi, README, DEPLOY, REPORT                                                                                                                                       | §8 hedefleri raporda                                     |
 
@@ -109,3 +109,5 @@ Her milestone sonunda: `typecheck`, `lint`, `test` yeşil + kısa özet bu dosya
 - **M7 (2026-12-04) ✓** Mod B: Netlify Function proxy (adsb.lol, zod, ızgara + CDN önbellek, 429), adsbdb rota (tarayıcıdan, oturum belleği), `flight-core/live.ts` (kalan süre, EMA, dead-reckoning, sentetik yaklaşma, iniş algılama), `LiveTracker` (4 sn yakınsama, 30 sn ETA histerezisi), canlı liste (alan + süre filtresi), molaya çık, divert. Aynı turda kullanıcı isteğiyle grafik: gerçek uçak modelleri (amvlab CC BY 4.0), EOxCloudless uydu görüntüsü (varsayılan, V ile harita), prosedürel bulutlar. 90 birim + 5 e2e. Bkz. D14, D15.
 - **M8 (2026-12-04) ✓** Gerçek güneş konumuna bağlı gece/gündüz (gök, uydu parlaklığı, gece gölgesi, NASA Black Marble şehir ışıkları, model ışığı), irtifaya göre bina/POI/şehir ışığı geçişleri, seyrüsefer ışıkları + strobe + beacon, 5 kamera modu (C) yumuşak geçişli, uzak kamerada ikon LOD. Gece/alacakaranlık/her mod ekran görüntüsüyle doğrulandı. 99 birim + 5 e2e. Mobil swipe ertelendi. Bkz. D16.
 - **M9 (2026-12-04) ✓** Dexie v2 `flights`, varış/iptal kaydı (idempotent), Seyir defteri ekranı: özet istatistikler + 12 haftalık ısı haritası + son uçuşlar, "Benim dünyam" globe yayları, ülke başına prosedürel damgalı pasaport, JSON yedek indir/paylaş, zod doğrulamalı içe aktarma (birleştir / önce yedek alıp değiştir), tüm verileri sil. 107 birim + 6 e2e. Damga/yolculuk tabloları türetiliyor (D17).
+- **M10 (2026-12-09) ✓** Kurulabilir PWA (vite-plugin-pwa 2, manifest, 64/192/512 + maskable ikon), ön-önbellekte uygulama kabuğu + havalimanı verisi + uçak modelleri → Mod A internetsiz çalışıyor. Karolar yalnızca görüldükçe, kaynak başına sınırlı önbelleğe alınıyor. Canlı veri hiç önbelleğe alınmıyor; çevrimdışıyken Mod B kartı kapalı. Güncelleme bildirimi uçuşta gizli. Mobil: dar ekranda katlanan atıf, pinch zoom, güvenli alan. Yeni sistemde bulunan hata da düzeltildi: kalkış tablosunda seçili süreye ya da kıtaya tekrar tıklayınca ekran "aranıyor"da takılıyordu. 107 birim + 10 e2e. Bkz. D18.
+- **M11 (2026-12-09) ✓** Ses: faza göre değişen Web Audio kabin uğultusu, kemer dingi, Web Speech anonsları (biniş, seyir, alçalma, iniş), 🔊 düğmesi ve M tuşu, kalıcı ayar. TR/EN: bağımlılıksız tipli sözlük, dil seçici, tarayıcı dilinden başlangıç, `<html lang>`, yerel tarih ve sayı biçimleri. Klavye: oklar ve + / − ile kamera. ARIA düzeltmeleri; her ekran axe (WCAG 2.1 A/AA) e2e'de temiz. Bulunanlar: biniş kartı kontrastı, 3B görünüm rolü, satır etiketleri (2.5.3), listbox içeriği, "Sonuç yok" yarışı. Android bildirimi service worker üzerinden. Sürüm 0.11.0. Doğrulama: typecheck ve lint temiz, 112 birim + 13 e2e test. Ayrıntı: D19.

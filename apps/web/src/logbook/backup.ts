@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '../i18n';
 import { SETTING_KEYS, type Setting } from '../session/db';
 import type { LogEntry } from './entry';
 
@@ -71,23 +72,20 @@ export function parseBackup(text: string): ParseResult {
   try {
     raw = JSON.parse(text);
   } catch {
-    return { ok: false, error: 'Dosya okunamadı: geçerli bir JSON değil.' };
+    return { ok: false, error: t().backup.notJson };
   }
   const head = z.object({ app: z.literal('skyfocus'), schemaVersion: z.number() }).safeParse(raw);
-  if (!head.success) return { ok: false, error: 'Bu bir SkyFocus yedek dosyası değil.' };
+  if (!head.success) return { ok: false, error: t().backup.notBackup };
   if (head.data.schemaVersion > BACKUP_SCHEMA_VERSION)
-    return {
-      ok: false,
-      error:
-        'Bu yedek SkyFocus’un daha yeni bir sürümüyle alınmış. Uygulamayı güncelleyip tekrar dene.',
-    };
+    return { ok: false, error: t().backup.newer };
   // shortcut: only version 1 exists; add `if (v === 1) raw = upgrade1to2(raw)` steps when it changes.
   const p = backupV1.safeParse(raw);
   if (!p.success) {
     const issue = p.error.issues[0];
+    const d = t().backup;
     return {
       ok: false,
-      error: `Yedek dosyası bozuk (${issue ? issue.path.join('.') || 'kök' : 'bilinmeyen alan'}). Hiçbir şey değiştirilmedi.`,
+      error: d.corrupt(issue ? issue.path.join('.') || d.root : d.unknownField),
     };
   }
   return { ok: true, backup: p.data };
