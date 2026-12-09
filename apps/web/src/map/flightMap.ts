@@ -111,6 +111,19 @@ function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   return tex;
 }
 
+/**
+ * Low-resolution imagery under the sharp layer (D32). One z7 tile covers ~300 km, so a handful
+ * cover every direction from cruise and arrive at take-off. Turning the camera then shows blurred
+ * imagery while the sharp tiles load, never the light vector map underneath.
+ */
+const SATELLITE_BASE_MAXZOOM = 7;
+const satelliteBaseLayer: LayerSpecification = {
+  id: 'satellite-base',
+  type: 'raster',
+  source: 'satellite-base',
+  paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-opacity': 0 },
+};
+
 const satelliteLayer: LayerSpecification = {
   id: 'satellite',
   type: 'raster',
@@ -436,6 +449,12 @@ export function createFlightMap(
           tileSize: 256,
           maxzoom: 11,
         },
+        'satellite-base': {
+          type: 'raster',
+          tiles: [keepTiles(SATELLITE_TILES)],
+          tileSize: 256,
+          maxzoom: SATELLITE_BASE_MAXZOOM,
+        },
         satellite: {
           type: 'raster',
           tiles: [keepTiles(SATELLITE_TILES)],
@@ -469,7 +488,7 @@ export function createFlightMap(
           .filter(keepLayer)
           .flatMap((l) =>
             l.id === SATELLITE_BEFORE
-              ? [satelliteLayer, hillshadeLayer, l]
+              ? [satelliteBaseLayer, satelliteLayer, hillshadeLayer, l]
               : l.id === NIGHT_BEFORE
                 ? [...nightLayers, l]
                 : [l],
@@ -494,9 +513,11 @@ export function createFlightMap(
       ],
     }),
   });
-  let satOpacity = 1;
+  let satOpacity = NaN; // applied on the first ready frame, whatever the height
   const applyImagery = () =>
-    map.setLayoutProperty('satellite', 'visibility', imagery === 'satellite' ? 'visible' : 'none');
+    ['satellite', 'satellite-base'].forEach((id) =>
+      map.setLayoutProperty(id, 'visibility', imagery === 'satellite' ? 'visible' : 'none'),
+    );
   map.on('style.load', () => {
     map.addLayer(planeLayer(() => state, opts.aircraft));
     poiLayers = map
@@ -642,6 +663,9 @@ export function createFlightMap(
       if (ready && opacity !== satOpacity) {
         satOpacity = opacity;
         map.setPaintProperty('satellite', 'raster-opacity', opacity);
+        // Near the ground the sharp layer is see-through on purpose (runways, taxi lines below); the
+        // blurred base would wash that out, so it comes in only from ~600 m up.
+        map.setPaintProperty('satellite-base', 'raster-opacity', (opacity - 0.5) * 2);
       }
       if (ready) {
         // Cruise is a clean globe: buildings and POI labels fade out with height (§4.2).
@@ -681,6 +705,7 @@ export function createFlightMap(
         const el = (Math.max(sp.altitudeDeg, 8) * Math.PI) / 180; // moonlight-ish from above at night
         state.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
         paint('satellite', 'raster-brightness-max', q(L.satelliteBrightness));
+        paint('satellite-base', 'raster-brightness-max', q(L.satelliteBrightness));
         paint('night-shade', 'fill-opacity', q(L.shadeOpacity));
         paint('hillshade', 'hillshade-exaggeration', q(0.5 * L.day));
         paint(

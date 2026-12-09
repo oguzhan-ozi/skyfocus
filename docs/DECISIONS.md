@@ -341,3 +341,11 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Görünüş:** düz tüp sert kenarlı iki gri ray gibi görünüyordu. Özel shader, yüzeyin kameraya dönük olmadığı yerde saydamlaşır; yalnızca kamera yönünün ize dik bileşeni hesaba katılır, yoksa arkadan bakınca (izin boyunca) iz kayboluyordu. Yan, arka ve gece ekran görüntüleriyle bakıldı.
 - **Bedel:** aynı build'de iz açık/kapalı, sırayla üçer ölçüm (seyir, takip, sınırsız fps): açık 39/39/39, kapalı 40/36/37 → ölçülebilir fark yok. Not: bu oturumda laptop ısınıp yavaşladı (izsiz sahneler de 43 → 29'a düştü); REPORT'taki FPS tablosu D28 ölçümünde kaldı.
 - **Koruma:** `contrails.test.ts` (opaklık profili ve irtifa eşiği).
+
+## 2026-12-09 · D32 · Kamera dönerken haritadan uyduya geçen yerler
+
+- **Bulunan (kullanıcı bildirdi):** kamera çevrilince bazı bölgeler önce açık renkli vektör harita olarak görünüp sonra uyduya dönüyordu. D27 aynı karonun tekrar tekrar indirilmesini çözmüştü; ama ilk kez görülen bölgede keskin uydu karosu gelene kadar altında yalnızca vektör harita var. Yavaş ağda (800 kB/sn, 200 ms) hızlı bir dönüşün ortasında ekranın çoğu haritaydı.
+- **Çözüm:** keskin uydu katmanının altında aynı EOX görüntüsünün en fazla z7'lik ikinci bir kopyası (`satellite-base`). z7 karosu ~300 km kapsar: seyirde birkaç karo her yönü örter ve kalkışta iner (seyirde +7 küçük karo). Keskin karo yüklenene kadar bulanık uydu görünür, harita hiç görünmez. Yerde keskin katman kasıtlı olarak yarı saydam (pist ve taksi çizgileri görünsün); bulanık kopya oradaki görüntüyü bozmasın diye ~600 m'nin altında saydamdır, üstünde tam. Harita modunda ikisi birlikte gizlenir, gece ikisi birlikte kararır.
+- **İlk denemede hata:** katman eklendiği hâlde hiç görünmedi. Uydu opaklığı yalnızca değişince yazılıyordu ve başlangıç değeri 1'di; seyirde opaklık hep 1 olduğu için yeni katmanın opaklığı hiç ayarlanmadı (0'da kaldı). Başlangıç artık "henüz yazılmadı" (NaN): ilk karede her yükseklikte yazılır.
+- **Doğrulama:** yavaş ağda aynı hızlı dönüşün ekran görüntüleri önce/sonra (önce: ekranın çoğu harita; sonra: bulanık uydu, yalnızca en uzak ufukta kısa bir şerit). Hızlı ağda seyir ve apron görüntüsü değişmedi.
+- **Kalan:** çok yavaş ağda en uzak ufukta kısa süre harita şeridi görünebilir; z7 karoları da oraya henüz inmemiştir.
