@@ -14,6 +14,8 @@ export interface Lighting {
   ambientIntensity: number;
   /** MapLibre light colour for 3D buildings: they sit above the night shade, so it darkens them. */
   buildingLight: string;
+  /** Colour the (unlit) clouds are multiplied by: white by day, warm at sunset, moonlit grey at night. */
+  cloudTint: string;
 }
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -53,5 +55,6 @@ export function lightingFor(sunAltitudeDeg: number): Lighting {
     sunIntensity: 0.15 + 2.5 * day,
     ambientIntensity: 0.35 + 1.85 * day,
     buildingLight: mix('#3a4258', '#ffffff', day),
+    cloudTint: mix(mix('#2a3142', '#ffffff', day), '#ffc89a', dusk * 0.5),
   };
 }

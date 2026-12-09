@@ -74,6 +74,8 @@ export interface CloudField {
   object: THREE.Object3D;
   /** Re-places the clouds around the aircraft; `toCamera` is the unit vector aircraft → camera. */
   update(lat: number, lon: number, altM: number, toCamera: THREE.Vector3): void;
+  /** CSS colour from `Lighting.cloudTint`. */
+  tint(color: string): void;
   dispose(): void;
 }
 
@@ -133,6 +135,9 @@ export function createClouds(): CloudField {
       }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
+    },
+    tint(color) {
+      mat.color.set(color);
     },
     dispose() {
       geo.dispose();

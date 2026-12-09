@@ -322,3 +322,9 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Yansıma:** uçak sahnesine gökyüzü degradesinden (zenit mavi, ufuk açık, yer kahverengi) PMREM ile çevre haritası; ilk karede kurulur (MapLibre GL durumunu yalnızca render çevresinde sıfırlıyor). Şiddet 0,05 + 0,3 × gündüz. İlk denemede (0,15 + 0,85) boya rengi soldu, düşürüldü.
 - **Bedel (FPS ölçüm paketi, sınırsız):** seyirde %10–15 (masaüstü takip 57 → 49, telefon öykünmesi 77 → 69); her sahne 30 fps'nin üstünde. Yeni bir veri kaynağı yok (aynı Terrarium adresi, CSP aynı).
 - **Denenip alınmayan:** yerde (taksi) görüntü bulanık: EOX Sentinel-2 en fazla z14 (~10 m/piksel), kamera z18'de. Daha keskin ücretsiz ve anahtarsız küresel uydu görüntüsü yok; uzak karolar için daha yüksek ayrıntı ise D27'de ölçüldü ve alınmadı.
+
+## 2026-12-09 · D29 · Bulutlar günün saatine göre renk alır
+
+- **Bulunan:** D28'i gece ve gün batımında kontrol ederken: bulutlar ışıksız malzemeyle çizildiği için gece de bembeyaz parlıyordu, karanlık haritanın üstünde en göze batan şey onlardı.
+- **Çözüm:** `lightingFor` artık bir bulut rengi de veriyor: gündüz beyaz, gün batımında sıcak (şeftali), gece ay ışığı gri-mavisi (`#2a3142`). Bulut malzemesi her karede bununla çarpılır; alt yüzlerin daha gri tonu korunur.
+- **Koruma:** `lighting.test.ts` öğlen beyaz, gece koyu bulut rengini denetler. Gece ve gün batımı ekran görüntüleriyle bakıldı.

@@ -280,6 +280,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       plane.rotation.set(s.pitchDeg * rad, -s.headingDeg * rad, -s.bankDeg * rad);
       plane.visible = st.showPlane;
       clouds.object.visible = st.showClouds;
+      clouds.tint(st.light.cloudTint);
       lights.update(performance.now() / 1000, 1 - st.light.day, renderer.getPixelRatio());
       sun.position.copy(st.sunDir);
       sun.intensity = st.light.sunIntensity;
