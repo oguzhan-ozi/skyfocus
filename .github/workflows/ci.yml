@@ -16,3 +16,5 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      # Bundle budgets (apps/web/e2e/budget.e2e.ts) read dist/ and need no browser.
+      - run: npx playwright test -c apps/web budget

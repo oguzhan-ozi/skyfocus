@@ -230,7 +230,7 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
   - Yükleme: telefon profili, Slow 4G + 4× yavaş CPU; ilk açılış ve service worker'lı tekrar açılış.
   - FPS: masaüstü 1280×720 ve Pixel 7 öykünmesi. Sahneler apron, seyir ve yaklaşma; seyirde beş kamera. 30 fps sınırı kaldırılarak (`fps=240`) ölçülür ki pay görünsün.
   - Bellek: IST→JFK ×200 uzun uçuş ve arka arkaya 6 uçuş. CDP ile GC sonrası heap, DOM düğümü ve dinleyici sayısı. WebGL uyarısı olmamalı.
-  - `e2e/budget.e2e.ts` her e2e koşusunda bütçeleri denetler: ana JS < 200 KB gzip, `airports.min.json` < 1,5 MB. `npm run analyze` paket haritasını (`rollup-plugin-visualizer`) üretir.
+  - `e2e/budget.e2e.ts` her e2e koşusunda bütçeleri denetler: ana JS < 200 KB gzip, `airports.min.json` < 1,5 MB. CI'da da build'den sonra koşar; yalnızca `dist/`'i okuduğu için tarayıcı kurulumu gerekmez. `npm run analyze` paket haritasını (`rollup-plugin-visualizer`) üretir.
 - **Bulunan: harita merkezi uçaktaydı.** Takip ve sinematik kamera haritanın merkezini uçağa koyuyordu; seyirde bu, 11 km yükseklikte zoom 19 demek. MapLibre karoları merkezin yüksekliğindeki bir düzleme yerleştirir; o düzlem kameranın hemen altında kalıyordu. Sonuçları:
   - Kamera aşağı bakınca (aşağı ok ×4 ya da sinematiğin ikinci çekimi, ~24. sn) karo sayısı patladı. Her yeni karo bütün karoları yeniden taradığı için (O(N²)) sekme dondu, sonra çöktü.
   - ×200'de heap 20 sn'de ~40 MB büyüdü (160 sn'de 28 → 306 MB).
