@@ -33,9 +33,6 @@ export function Layover({ airport, endsAt, long, onDone }: Props) {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-end gap-4 p-6 pb-16">
-      <Suspense fallback={null}>
-        <Scenery lat={airport.lat} lon={airport.lon} mode="city" />
-      </Suspense>
       <p className="font-mono text-sm tracking-widest text-[var(--sf-amber)]">
         {long ? d.night : d.layover} · {airport.iata}
       </p>
@@ -51,6 +48,9 @@ export function Layover({ airport, endsAt, long, onDone }: Props) {
       >
         {left > 0 ? d.endEarly : d.go}
       </button>
+      <Suspense fallback={null}>
+        <Scenery lat={airport.lat} lon={airport.lon} mode="city" />
+      </Suspense>
     </main>
   );
 }

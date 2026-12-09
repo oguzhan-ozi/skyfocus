@@ -1,7 +1,7 @@
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { keepLayer, STYLE_URL } from './style';
+import { keepLayer, mapLocale, STYLE_URL } from './style';
 
 setWorkerUrl(workerUrl);
 
@@ -28,8 +28,11 @@ export function createSceneryMap(
     bearing: 0,
     interactive: false,
     attributionControl: { compact: true },
+    locale: mapLocale(),
     pixelRatio: Math.min(window.devicePixelRatio, 1.5),
   });
+  // Decorative: screen readers skip the picture; the credits stay reachable.
+  map.getCanvasContainer().setAttribute('aria-hidden', 'true');
   map.setStyle(STYLE_URL, {
     transformStyle: (_prev, next) => ({
       ...next,

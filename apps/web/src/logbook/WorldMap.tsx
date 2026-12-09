@@ -5,6 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef } from 'react';
 import type { LogEntry } from './entry';
 import { t } from '../i18n';
+import { mapLocale } from '../map/style';
 
 setWorkerUrl(workerUrl);
 
@@ -42,6 +43,7 @@ export default function WorldMap({ entries }: { entries: LogEntry[] }) {
         ],
         zoom: 1.6,
         attributionControl: { compact: true },
+        locale: mapLocale(),
       });
     } catch {
       el.textContent = t().logbook.worldNoGl;

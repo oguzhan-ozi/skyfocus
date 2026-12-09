@@ -4,6 +4,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** Turkish UI strings: the reference dictionary (en.ts must match its shape). */
 export const tr = {
+  map: { title: 'Harita', credits: 'Harita kaynaklarını göster / gizle', marker: 'Harita işareti' },
   common: {
     backToTerminal: 'Terminale dön',
     cancel: 'Vazgeç',

@@ -39,7 +39,7 @@ import {
   type Pose,
 } from './cameraModes';
 import { createClouds } from './clouds';
-import { keepLayer, STYLE_URL } from './style';
+import { keepLayer, mapLocale, STYLE_URL } from './style';
 import { lightingFor, type Lighting } from './lighting';
 import { createNavLights } from './navLights';
 import { buildPlane, loadPlaneModel, modelLengthM } from './planeModel';
@@ -327,6 +327,7 @@ export function createFlightMap(
     centerClampedToGround: false,
     interactive: false,
     // Default (responsive) attribution: full on wide screens, an (i) button under 640 px.
+    locale: mapLocale(),
     attributionControl: {
       customAttribution: [
         TERRAIN_ATTRIBUTION,

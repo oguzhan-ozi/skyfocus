@@ -25,6 +25,8 @@ test('M6 happy path: terminal → board → boarding pass → flight → arrival
   await page.getByRole('combobox').fill('antalya');
   await page.getByRole('option', { name: /^AYT/ }).click();
   await expect(page.getByText('Antalya International Airport')).toBeVisible();
+  // Audit with the background globe loaded: its attribution links come with the map style.
+  await expect(page.locator('.maplibregl-ctrl-attrib a').first()).toBeAttached({ timeout: 30_000 });
   await expectAccessible(page);
 
   await page.getByRole('button', { name: /Rota Seç/ }).click();

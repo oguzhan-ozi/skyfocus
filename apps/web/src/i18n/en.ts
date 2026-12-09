@@ -5,6 +5,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** English UI strings; same shape as tr.ts (the compiler checks it). */
 export const en: typeof tr = {
+  map: { title: 'Map', credits: 'Toggle attribution', marker: 'Map marker' },
   common: {
     backToTerminal: 'Back to the terminal',
     cancel: 'Cancel',

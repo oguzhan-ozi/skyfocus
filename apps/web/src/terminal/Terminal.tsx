@@ -44,11 +44,6 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
   const lang = getLang();
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-8 p-6">
-      {home && (
-        <Suspense fallback={null}>
-          <Scenery lat={home.lat} lon={home.lon} mode="globe" />
-        </Suspense>
-      )}
       <header>
         <div className="flex items-start justify-between gap-4">
           <h1 className="font-mono text-3xl tracking-widest text-[var(--sf-amber)]">SKYFOCUS</h1>
@@ -153,6 +148,12 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
           </p>
         )}
       </div>
+      {/* Last: drawn behind everything, its map credits come last in the reading order. */}
+      {home && (
+        <Suspense fallback={null}>
+          <Scenery lat={home.lat} lon={home.lon} mode="globe" />
+        </Suspense>
+      )}
     </main>
   );
 }

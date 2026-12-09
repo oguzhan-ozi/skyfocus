@@ -21,7 +21,7 @@ export default function Scenery({
     }
   }, [lat, lon, mode]);
   return (
-    <div aria-hidden className="fixed inset-0 isolate -z-10 opacity-70">
+    <div className="fixed inset-0 isolate -z-10 opacity-70">
       <div ref={ref} className="h-full w-full" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b1220cc] via-transparent to-[#0b1220ee]" />
     </div>

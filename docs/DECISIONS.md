@@ -269,3 +269,12 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - Saf fonksiyon `streak(entries, now)` (`logbook/entry.ts`), 4 birim test (gece yarısı sınırı dahil).
 - **Terminalde günün özeti:** seyir defteri düğmesinin yanında "Bugün 50 dk odak · 3 günlük seri". Bugün uçuş yoksa "Bugün henüz odak yok"; seri yalnızca 2 günden itibaren söylenir. Hiç kayıt yoksa satır çıkmaz, yeni kullanıcı boş bir sayaç görmez. `focusToday` da uçuşun başladığı yerel güne göre sayar (ısı haritası ve seriyle aynı).
 - **"Benim dünyam" erişilebilirliği:** harita kabı `role="img"` idi, ama içindeki globe kaydırılıp yakınlaştırılabiliyor ve atıf bağlantıları içeriyor (axe `nested-interactive`). Artık uçuş ekranındaki gibi etiketli bir `region`. Hata M9'dan beri vardı. e2e, axe taramasını sekme açılır açılmaz, çoğu zaman harita yüklenmeden yapıyordu. Artık atıf bağlantılarının gelmesini bekliyor: düzeltmeden önce 3/3 kırmızı, sonra 3/3 yeşil.
+
+## 2026-12-09 · D22 · Haritaların erişilebilirliği
+
+- **Bulunan:** ana ekran ve aktarma ekranındaki arka plan haritası (Scenery) `aria-hidden` bir kabın içindeydi, ama MapLibre'nin atıf düğmesi ve üç bağlantısı odaklanabiliyordu. Tab ile ekran okuyucunun "yok" saydığı öğelere gidiliyordu. axe bunu yakalamadı. e2e taraması da haritanın stili yüklenmeden çalıştığı için bağlantılar o anda henüz yoktu.
+- **Çözüm:**
+  - Dekoratif olan yalnızca tuvaldir; `aria-hidden` artık tuvalin kabında. Atıflar (lisans gereği içerik) erişilebilir durumda.
+  - Scenery `<main>`'in sonuna taşındı. Ekranda yeri değişmez (sabit konumlu, arkada), ama atıflar okuma ve Tab sırasında sona düşer.
+  - MapLibre'nin kendi etiketleri ("Map", "Toggle attribution", "Map marker") Türkçe arayüzde İngilizce kalıyordu. Üç harita da `locale` ile arayüz dilinde açılıyor (`map/style.ts` → `mapLocale`).
+- **Koruma:** `e2e/axe.ts` her taramada `aria-hidden` içinde görünür ve odaklanabilir öğe arar. Mutlu yol, ana ekranı globun atıfları yüklendikten sonra tarar. Düzeltmeden önce kırmızıydı (4 öğe), sonra yeşil.
