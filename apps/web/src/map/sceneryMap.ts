@@ -1,7 +1,7 @@
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { keepLayer, mapLocale, STYLE_URL } from './style';
+import { foldCreditsLater, keepLayer, mapLocale, STYLE_URL } from './style';
 
 setWorkerUrl(workerUrl);
 
@@ -33,6 +33,7 @@ export function createSceneryMap(
   });
   // Decorative: screen readers skip the picture; the credits stay reachable.
   map.getCanvasContainer().setAttribute('aria-hidden', 'true');
+  const cancelFold = foldCreditsLater(container);
   map.setStyle(STYLE_URL, {
     transformStyle: (_prev, next) => ({
       ...next,
@@ -70,6 +71,7 @@ export function createSceneryMap(
 
   return () => {
     clearInterval(timer);
+    cancelFold();
     map.remove();
   };
 }

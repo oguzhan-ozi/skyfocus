@@ -287,3 +287,9 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Sonuç:** kalkış tablosunda 6 uçuş boyunca 845 DOM düğümü ve 217 dinleyici, sabit. Önce 846 → 856 ve 217 → 222.
 - **Koruma:** `perf/memory.perf.ts` ikinci uçuştan sonra düğüm ve dinleyici artışına izin vermez. `releaseModel` çağrısı kaldırılınca kırmızı (+8 düğüm), geri gelince yeşil.
 - **Bilerek bırakılan:** haritası olmayan bir ekrana dönülünce (kalkış tablosu) MapLibre işçi havuzunu kapatır, yarıda kalan mesajları bir `Error` ile iptal eder. Bu hatanın yığın izi son haritayı yeni bir harita açılana kadar tutar (79 düğüm, ~3 MB). Birikmez. MapLibre'nin `prewarm()`'ı havuzu açık tutarak bunu önlüyor, ama uzun uçuşta heap'i yaklaşık 3 MB artırdı (varışta 17,0 yerine 20,4 MB). Kazanç olmadığı için uygulanmadı.
+
+## 2026-12-09 · D24 · Telefonda arka plan haritasının atfı
+
+- **Bulunan:** 360 px genişlikte ekran görüntüsüyle bakıldı. Ana ekrandaki arka plan haritasının atfı hep açık kalıyordu. MapLibre dar ekranda atfı açık başlatır ve ilk sürüklemede katlar; bu harita etkileşimsiz olduğu için hiç katlanmıyordu. Sayfanın en altındaki "Bugün … odak" satırı açık gri atıf kutusunun üstüne düşüp okunmuyordu. Uçuş haritası aynı nedenle atfı 8 sn sonra katlıyordu (M10).
+- **Çözüm:** katlama `map/style.ts` → `foldCreditsLater`'a taşındı; uçuş haritası ve arka plan haritası (ana ekran, aktarma) birlikte kullanıyor. Atıf ilk 8 sn açık görünür, sonra (i) düğmesine katlanır, dokununca açılır.
+- **Koruma:** `e2e/mobile.e2e.ts` telefonda ana ekranın atfının önce açık olduğunu, sonra katlandığını denetler. Düzeltmeden önce kırmızıydı (20 sn sonra hâlâ açık), sonra yeşil.

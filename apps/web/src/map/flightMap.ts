@@ -39,7 +39,7 @@ import {
   type Pose,
 } from './cameraModes';
 import { createClouds } from './clouds';
-import { keepLayer, mapLocale, STYLE_URL } from './style';
+import { foldCreditsLater, keepLayer, mapLocale, STYLE_URL } from './style';
 import { lightingFor, type Lighting } from './lighting';
 import { createNavLights } from './navLights';
 import { buildPlane, loadPlaneModel, modelLengthM, releaseModel } from './planeModel';
@@ -341,16 +341,7 @@ export function createFlightMap(
     canvasContextAttributes: { antialias: true },
   });
 
-  // MapLibre folds the narrow-screen attribution on the first map drag; this map is never dragged
-  // (we orbit the camera ourselves), so fold it once it has been on screen for a while. A plain timer:
-  // the control is open from construction, and a map that moves every frame is rarely 'idle'.
-  const foldCredits = setTimeout(
-    () =>
-      container
-        .querySelector('.maplibregl-compact-show')
-        ?.classList.remove('maplibregl-compact-show'),
-    8000,
-  );
+  const cancelFold = foldCreditsLater(container);
   map.setStyle(STYLE_URL, {
     transformStyle: (_prev, next) => ({
       ...next,
@@ -640,7 +631,7 @@ export function createFlightMap(
       if (ready) applyImagery();
     },
     destroy() {
-      clearTimeout(foldCredits); // it would keep this map alive until it fires
+      cancelFold();
       marker.remove();
       // map.remove() skips custom layers' onRemove: without this three.js keeps its renderer and
       // listeners, and reports the context MapLibre then drops as "Context Lost".

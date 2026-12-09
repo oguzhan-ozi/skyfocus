@@ -16,3 +16,16 @@ test('phone: attribution folds away and the flight controls are tappable', async
   await page.getByRole('button', { name: 'Duraklat' }).click();
   await expect(page.getByRole('button', { name: 'Devam et' })).toBeVisible();
 });
+
+test('phone: the background map folds its credits too, off the text above them', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('combobox').fill('IST');
+  await expect(page.getByRole('option').first()).toContainText('IST');
+  await page.getByRole('combobox').press('Enter'); // a home airport brings the globe behind the page
+  // Decorative and never dragged, so MapLibre alone would leave them open over the page bottom.
+  const open = page.locator('.maplibregl-compact-show');
+  await expect(open).toHaveCount(1, { timeout: 20_000 });
+  await expect(open).toHaveCount(0, { timeout: 20_000 });
+});
