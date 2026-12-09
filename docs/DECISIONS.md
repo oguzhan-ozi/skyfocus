@@ -328,3 +328,9 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Bulunan:** D28'i gece ve gün batımında kontrol ederken: bulutlar ışıksız malzemeyle çizildiği için gece de bembeyaz parlıyordu, karanlık haritanın üstünde en göze batan şey onlardı.
 - **Çözüm:** `lightingFor` artık bir bulut rengi de veriyor: gündüz beyaz, gün batımında sıcak (şeftali), gece ay ışığı gri-mavisi (`#2a3142`). Bulut malzemesi her karede bununla çarpılır; alt yüzlerin daha gri tonu korunur.
 - **Koruma:** `lighting.test.ts` öğlen beyaz, gece koyu bulut rengini denetler. Gece ve gün batımı ekran görüntüleriyle bakıldı.
+
+## 2026-12-09 · D30 · Kokpit kamerasında sade zemin
+
+- **Bulunan:** kameralar seyirde tek tek ekran görüntüsüyle gezildi. Kokpitten (FL360, kamera aşağı ve ileri bakıyor) MapLibre yakın zemini perspektifle büyütüyor: 3 px'lik rota çizgisi burnun altında geniş mavi bir şerit, yollar sarı kurdeleler, köy adları dev yazılar oluyordu.
+- **Çözüm:** kokpit kamerasında kalan rota çizgisi gizlenir (ilerlemeyi rota çubuğu zaten gösteriyor). Yerden 6.000 ft yukarıda yollar, yol adları, köy ve mahalle adları ile il sınırları da gizlenir; ilçe/şehir adları ve ülke sınırları kalır. Alçakta (yaklaşma, taksi) hepsi görünür. Diğer kameralar değişmedi.
+- **Koruma yok (görsel):** ekran görüntüsüyle karşılaştırıldı (önce/sonra).

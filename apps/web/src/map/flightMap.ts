@@ -160,6 +160,14 @@ const POI_FADE_FT: [number, number] = [3000, 8000];
 /** Black Marble pixels are ~600 m: near the ground one lit pixel would cover the screen. */
 const CITY_LIGHTS_FADE_FT: [number, number] = [6000, 2000];
 const POI_LAYERS = /^poi_/;
+/**
+ * Seen from the cockpit at height, the map scales roads and village names up under the nose into
+ * bands and giant text; hidden there above COCKPIT_DETAIL_FT, with province borders. Towns, cities
+ * and country borders stay.
+ */
+const COCKPIT_DETAIL_LAYERS =
+  /^(road|bridge|tunnel)_|^highway-name|^label_(village|other)$|^boundary_3$/;
+const COCKPIT_DETAIL_FT = 6000;
 /** Beyond this camera distance the model is replaced by an icon (LOD, §4.3). */
 const LOD_M = 3000;
 const MODE_BLEND_MS = 1500;
@@ -350,6 +358,8 @@ export function createFlightMap(
   };
   const q = (x: number) => Math.round(x * 20) / 20;
   let poiLayers: string[] = [];
+  let detailLayers: string[] = [];
+  let detailShown = true;
   // LOD: far away the aircraft is a small icon (DOM marker, rotated with the map).
   const icon = document.createElement('div');
   icon.innerHTML =
@@ -481,6 +491,10 @@ export function createFlightMap(
     poiLayers = map
       .getStyle()
       .layers.filter((l) => POI_LAYERS.test(l.id))
+      .map((l) => l.id);
+    detailLayers = map
+      .getStyle()
+      .layers.filter((l) => COCKPIT_DETAIL_LAYERS.test(l.id))
       .map((l) => l.id);
     applyImagery();
     ready = true;
@@ -628,6 +642,8 @@ export function createFlightMap(
         paint(BUILDINGS, 'fill-extrusion-opacity', bld * 0.8);
         if (map.getLayer(BUILDINGS))
           map.setLayoutProperty(BUILDINGS, 'visibility', bld > 0 ? 'visible' : 'none');
+        // From the cockpit the painted route widens into a band under the nose; the route bar shows it.
+        paint('route-remaining', 'line-opacity', mode === 'cockpit' ? 0 : 1);
         const poi = fade(POI_FADE_FT);
         paint(
           'night-lights',
@@ -637,6 +653,12 @@ export function createFlightMap(
         for (const id of poiLayers) {
           paint(id, 'text-opacity', poi);
           paint(id, 'icon-opacity', poi);
+        }
+        const detail = mode !== 'cockpit' || aglFt < COCKPIT_DETAIL_FT;
+        if (detail !== detailShown) {
+          detailShown = detail;
+          for (const id of detailLayers)
+            map.setLayoutProperty(id, 'visibility', detail ? 'visible' : 'none');
         }
       }
       if (ready && nowMs - lastLightUpdate > 2000) {
