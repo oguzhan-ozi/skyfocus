@@ -110,7 +110,8 @@ export default function WorldMap({ entries }: { entries: LogEntry[] }) {
   return (
     <div
       ref={ref}
-      role="img"
+      // Not "img": the globe inside pans, zooms and holds attribution links (axe nested-interactive).
+      role="region"
       aria-label={t().logbook.world(entries.length)}
       className="h-[60vh] w-full overflow-hidden rounded-lg bg-[#0b1220]"
     />

@@ -1,6 +1,9 @@
 import type { Airport } from '@skyfocus/flight-core';
-import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { formatDuration } from '../flight/labels';
 import { getLang, setLang, useT, type Lang } from '../i18n';
+import { focusToday, streak, type LogEntry } from '../logbook/entry';
+import { listFlights } from '../session/db';
 import { AirportField } from './AirportField';
 
 const Scenery = lazy(() => import('./Scenery'));
@@ -34,6 +37,10 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
   const [editing, setEditing] = useState(!home);
   const online = useOnline();
   const d = useT();
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [now] = useState(Date.now);
+  useEffect(() => void listFlights().then(setLog), []);
+  const today = focusToday(log, now);
   const lang = getLang();
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-8 p-6">
@@ -132,13 +139,20 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
           </span>
         </button>
       </section>
-      <button
-        type="button"
-        onClick={onLogbook}
-        className="self-start rounded px-4 py-2 font-mono text-sm ring-1 ring-white/20 bg-[#0b1220]/85 hover:ring-[var(--sf-amber)] focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
-      >
-        {d.terminal.logbook}
-      </button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button
+          type="button"
+          onClick={onLogbook}
+          className="rounded px-4 py-2 font-mono text-sm ring-1 ring-white/20 bg-[#0b1220]/85 hover:ring-[var(--sf-amber)] focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+        >
+          {d.terminal.logbook}
+        </button>
+        {log.length > 0 && (
+          <p className="font-mono text-sm opacity-75">
+            {d.terminal.today(today ? formatDuration(today) : null, streak(log, now).current)}
+          </p>
+        )}
+      </div>
     </main>
   );
 }

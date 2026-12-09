@@ -2,7 +2,7 @@ import { buildFlightPlan, type Airport } from '@skyfocus/flight-core';
 import { describe, expect, it } from 'vitest';
 import { startClock } from '../session/clock';
 import type { ActiveFlight } from '../session/db';
-import { entryFor, heatmap, stampsOf, stats, streak, type LogEntry } from './entry';
+import { entryFor, focusToday, heatmap, stampsOf, stats, streak, type LogEntry } from './entry';
 
 const ap = (iata: string, country: string, lat: number, lon: number): Airport => ({
   iata,
@@ -152,5 +152,18 @@ describe('streak', () => {
     const early = new Date(2026, 11, 9, 0, 10).getTime();
     const e = [log({ startedAt: late }), log({ startedAt: early })];
     expect(streak(e, early)).toEqual({ current: 2, best: 2 });
+  });
+});
+
+describe('focusToday', () => {
+  it('sums the flights that started on the local calendar day of now', () => {
+    const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+    const e = [
+      log({ startedAt: at(8, 23, 50), focusSec: 3000 }), // yesterday, though it ended today
+      log({ startedAt: at(9, 0, 10), focusSec: 1500 }),
+      log({ startedAt: at(9, 14), focusSec: 600 }),
+    ];
+    expect(focusToday(e, at(9, 18))).toBe(2100);
+    expect(focusToday(e, at(10, 9))).toBe(0);
   });
 });

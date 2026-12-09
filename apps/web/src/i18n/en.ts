@@ -55,6 +55,8 @@ export const en: typeof tr = {
     needsInternet: 'Needs internet.',
     offline: 'You are offline: live flights need internet.',
     logbook: '📖 Logbook · Passport',
+    today: (dur: string | null, days: number) =>
+      `${dur ? `Today: ${dur} of focus` : 'No focus yet today'}${days > 1 ? ` · ${days}-day streak` : ''}`,
   },
   airportField: {
     placeholder: 'City, airport or code: istanbul, AYT, LTFM…',

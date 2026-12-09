@@ -260,10 +260,12 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
   - Zaman aşımlarını büyütmek yerine `workers: 4`. İki tam koşu 17/17 geçti, her biri ~1,6 dk.
   - Demo bağlantısı (`?demo=`) uçuşu kaydedip normal devam yolundan açıyor. Süresi geçmiş bir demo (seyir defteri testi) varış ekranına harita motorunu yüklemeden gidiyor; bu, uygulama kapalıyken biten gerçek bir uçuşun yolu.
 
-## 2026-12-09 · D21 · Seyir defteri: gün serisi
+## 2026-12-09 · D21 · Seyir defteri: gün serisi, günün özeti
 
 - Seri, art arda odak yapılan **yerel takvim günleridir** (ısı haritası gibi uçuşun başladığı güne yazılır). Odak süresi 0 olan kayıtlar sayılmaz.
 - Bugün henüz uçuş yoksa seri dünden sürer; ancak bir gün tamamen boş geçince sıfırlanır. Böylece sabah, günün ilk uçuşundan önce seri "0" görünmez.
 - Gün numarası yerel tarihin UTC karşılığından hesaplanır. Yaz saati geçişindeki 23 ve 25 saatlik günler seriyi bozmaz.
 - Isı haritasının başlığında gösterilir: "SERİ 3 GÜN (EN UZUN 4)". En uzun seri yalnızca güncelden büyükse yazılır; güncel seri 0 ise yalnızca "EN UZUN SERİ 4 GÜN" görünür. Hiç kayıt yoksa satır çıkmaz. Ayrı bir istatistik kartı eklenmedi; seri, günlük odağı gösteren ısı haritasının yanında anlamlı.
 - Saf fonksiyon `streak(entries, now)` (`logbook/entry.ts`), 4 birim test (gece yarısı sınırı dahil).
+- **Terminalde günün özeti:** seyir defteri düğmesinin yanında "Bugün 50 dk odak · 3 günlük seri". Bugün uçuş yoksa "Bugün henüz odak yok"; seri yalnızca 2 günden itibaren söylenir. Hiç kayıt yoksa satır çıkmaz, yeni kullanıcı boş bir sayaç görmez. `focusToday` da uçuşun başladığı yerel güne göre sayar (ısı haritası ve seriyle aynı).
+- **"Benim dünyam" erişilebilirliği:** harita kabı `role="img"` idi, ama içindeki globe kaydırılıp yakınlaştırılabiliyor ve atıf bağlantıları içeriyor (axe `nested-interactive`). Artık uçuş ekranındaki gibi etiketli bir `region`. Hata M9'dan beri vardı. e2e, axe taramasını sekme açılır açılmaz, çoğu zaman harita yüklenmeden yapıyordu. Artık atıf bağlantılarının gelmesini bekliyor: düzeltmeden önce 3/3 kırmızı, sonra 3/3 yeşil.

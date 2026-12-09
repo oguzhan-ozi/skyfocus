@@ -54,6 +54,8 @@ export const tr = {
     needsInternet: 'İnternet gerekir.',
     offline: 'Çevrimdışısın: canlı uçuşlar için internet gerekir.',
     logbook: '📖 Seyir defteri · Pasaport',
+    today: (dur: string | null, days: number) =>
+      `${dur ? `Bugün ${dur} odak` : 'Bugün henüz odak yok'}${days > 1 ? ` · ${days} günlük seri` : ''}`,
   },
   airportField: {
     placeholder: 'Şehir, havalimanı ya da kod: istanbul, AYT, LTFM…',

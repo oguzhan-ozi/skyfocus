@@ -184,6 +184,10 @@ export function streak(entries: LogEntry[], now: number) {
   return { current, best };
 }
 
+/** Focus seconds of the flights that started on the local calendar day of `now`. */
+export const focusToday = (entries: LogEntry[], now: number) =>
+  entries.filter((e) => dayNo(e.startedAt) === dayNo(now)).reduce((s, e) => s + e.focusSec, 0);
+
 /** One stamp per country, from the first completed arrival there (spec §6.4). */
 export function stampsOf(entries: LogEntry[]) {
   const first = new Map<string, LogEntry>();

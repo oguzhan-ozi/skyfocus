@@ -12,11 +12,15 @@ test('logbook: a finished flight is logged, stamped, backed up, restored and del
   await page.getByRole('button', { name: /Aktarmaya geç/ }).click();
   await page.getByRole('button', { name: /Molayı bitir/ }).click();
   await page.getByRole('button', { name: 'Terminale dön' }).click();
+  // Logged today (a demo winds its clock forward, it does not start in the past); one day is no streak.
+  await expect(page.getByText(/^Bugün \d+ dk odak$/)).toBeVisible();
   await page.getByRole('button', { name: /Seyir defteri/ }).click();
 
   await expect(page.getByRole('cell', { name: 'IST → SAW' })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('tab', { name: 'Benim dünyam' }).click();
+  // Audit the loaded map (its attribution links come with the style), not the loading fallback.
+  await expect(page.locator('.maplibregl-ctrl-attrib a').first()).toBeAttached();
   await expectAccessible(page);
   await page.getByRole('tab', { name: 'Pasaport' }).click();
   await expect(page.getByRole('img', { name: /Pasaport damgası: TR SAW/ })).toBeVisible();
