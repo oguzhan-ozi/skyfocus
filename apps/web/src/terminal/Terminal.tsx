@@ -44,7 +44,7 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
   const today = focusToday(log, now);
   const lang = getLang();
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-8 p-6">
+    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-8 p-6 pb-20">
       <header>
         <div className="flex items-start justify-between gap-4">
           <h1 className="font-mono text-3xl tracking-widest text-[var(--sf-amber)]">SKYFOCUS</h1>
@@ -145,7 +145,7 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
         </button>
         <ClearMapCache />
         {log.length > 0 && (
-          <p className="font-mono text-sm opacity-75">
+          <p className="rounded bg-[#0b1220]/85 px-3 py-1 font-mono text-sm text-white/80">
             {d.terminal.today(today ? formatDuration(today) : null, streak(log, now).current)}
           </p>
         )}

@@ -23,7 +23,12 @@ export function ClearMapCache() {
       >
         {d.terminal.clearCache}
       </button>
-      <span role="status" className="font-mono text-sm opacity-75">
+      <span
+        role="status"
+        className={
+          freed === null ? '' : 'rounded bg-[#0b1220]/85 px-3 py-1 font-mono text-sm text-white/80'
+        }
+      >
         {freed !== null && d.terminal.cacheCleared(Math.round(freed / 1e6))}
       </span>
     </span>
