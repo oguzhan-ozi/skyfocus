@@ -334,3 +334,10 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Bulunan:** kameralar seyirde tek tek ekran görüntüsüyle gezildi. Kokpitten (FL360, kamera aşağı ve ileri bakıyor) MapLibre yakın zemini perspektifle büyütüyor: 3 px'lik rota çizgisi burnun altında geniş mavi bir şerit, yollar sarı kurdeleler, köy adları dev yazılar oluyordu.
 - **Çözüm:** kokpit kamerasında kalan rota çizgisi gizlenir (ilerlemeyi rota çubuğu zaten gösteriyor). Yerden 6.000 ft yukarıda yollar, yol adları, köy ve mahalle adları ile il sınırları da gizlenir; ilçe/şehir adları ve ülke sınırları kalır. Alçakta (yaklaşma, taksi) hepsi görünür. Diğer kameralar değişmedi.
 - **Koruma yok (görsel):** ekran görüntüsüyle karşılaştırıldı (önce/sonra).
+
+## 2026-12-09 · D31 · Seyirde iz bulutu (contrail)
+
+- **Ne:** 25.000 ft üstünde motorların arkasında iki buhar izi (`src/map/contrails.ts`); 29.000 ft'te tam görünür, altında yok. Her iz uçağın çerçevesinde 700 m'lik, arkaya doğru genişleyen (0,8 → 6 m) açık bir tüp: kuyruğun hemen arkasında 25 m'de belirir, sonra yavaşça söner. Rengi bulutlarınki (D29): gündüz beyaz, gün batımında sıcak, gece ay ışığında soluk.
+- **Görünüş:** düz tüp sert kenarlı iki gri ray gibi görünüyordu. Özel shader, yüzeyin kameraya dönük olmadığı yerde saydamlaşır; yalnızca kamera yönünün ize dik bileşeni hesaba katılır, yoksa arkadan bakınca (izin boyunca) iz kayboluyordu. Yan, arka ve gece ekran görüntüleriyle bakıldı.
+- **Bedel:** aynı build'de iz açık/kapalı, sırayla üçer ölçüm (seyir, takip, sınırsız fps): açık 39/39/39, kapalı 40/36/37 → ölçülebilir fark yok. Not: bu oturumda laptop ısınıp yavaşladı (izsiz sahneler de 43 → 29'a düştü); REPORT'taki FPS tablosu D28 ölçümünde kaldı.
+- **Koruma:** `contrails.test.ts` (opaklık profili ve irtifa eşiği).

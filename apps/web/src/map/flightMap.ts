@@ -38,6 +38,7 @@ import {
   type CamOpts,
   type Pose,
 } from './cameraModes';
+import { createContrails } from './contrails';
 import { createClouds } from './clouds';
 import { foldCreditsLater, keepLayer, mapLocale, STYLE_URL } from './style';
 import { lightingFor, type Lighting } from './lighting';
@@ -232,7 +233,14 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
     tail: new THREE.Vector3(0, 0.6, 23),
     beacon: new THREE.Vector3(0, 2, 0),
   });
-  const plane = new THREE.Group().add(airframe, lights.object);
+  const contrails = createContrails();
+  contrails.place({
+    leftTip: new THREE.Vector3(-18, -0.5, 1),
+    rightTip: new THREE.Vector3(18, -0.5, 1),
+    tail: new THREE.Vector3(0, 0.6, 23),
+    beacon: new THREE.Vector3(0, 2, 0),
+  });
+  const plane = new THREE.Group().add(airframe, lights.object, contrails.object);
   plane.rotation.order = 'YXZ';
   scene.add(plane);
   let removed = false;
@@ -241,6 +249,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       if (removed) return;
       airframe.clear().add(model);
       lights.place(anchors);
+      contrails.place(anchors);
     },
     (e: unknown) => console.warn('SkyFocus: aircraft model unavailable, using the simple one', e),
   );
@@ -268,6 +277,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       releaseModel(airframe);
       clouds.dispose();
       lights.dispose();
+      contrails.dispose();
       environment?.dispose();
       renderer?.dispose();
       renderer = null;
@@ -298,6 +308,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       const p = v.pitchDeg * rad;
       toCamera.set(-Math.sin(b) * Math.sin(p), Math.cos(p), Math.cos(b) * Math.sin(p));
       clouds.update(s.lat, s.lon, s.altFt * FT, toCamera);
+      contrails.update(s.altFt, st.light.cloudTint, toCamera);
       camera.projectionMatrix = m.fromArray(args.defaultProjectionData.mainMatrix).multiply(model);
       const [, , , w0, , , , w1, , , , w2, , , , w3] = m.elements;
       const toPlaneM = w3 / Math.hypot(w0, w1, w2);
