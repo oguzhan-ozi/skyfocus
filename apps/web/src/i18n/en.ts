@@ -250,6 +250,10 @@ export const en: typeof tr = {
     cols: ['Date', 'Route', 'Focus', 'Status'],
     weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     last12: 'LAST 12 WEEKS',
+    streak: (n: number, best: number) =>
+      n > 0
+        ? `STREAK ${n} ${n === 1 ? 'DAY' : 'DAYS'}${best > n ? ` (BEST ${best})` : ''}`
+        : `BEST STREAK ${best} ${best === 1 ? 'DAY' : 'DAYS'}`,
     noFocus: 'no focus',
     passportEmpty: 'Your passport is empty. Complete a flight to get that country’s stamp.',
     world: (n: number) => `My world: ${n} flights on the map`,

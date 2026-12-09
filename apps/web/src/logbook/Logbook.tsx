@@ -4,7 +4,7 @@ import { getLang, locale, t, useT } from '../i18n';
 import { Stamp } from '../passport/Stamp';
 import { deleteAllData, importData, listFlights, listSettings } from '../session/db';
 import { backupFileName, makeBackup, parseBackup, type Backup } from './backup';
-import { heatmap, stampsOf, stats, type LogEntry } from './entry';
+import { heatmap, stampsOf, stats, streak, type LogEntry } from './entry';
 
 const WorldMap = lazy(() => import('./WorldMap'));
 
@@ -154,12 +154,16 @@ function Heatmap({ entries }: { entries: LogEntry[] }) {
   const d = t().logbook;
   const [now] = useState(() => Date.now());
   const days = heatmap(entries, now, 12);
+  const run = streak(entries, now);
   const level = (sec: number) =>
     sec === 0 ? 0 : sec < 1800 ? 1 : sec < 3600 ? 2 : sec < 7200 ? 3 : 4;
   const COLORS = ['#ffffff12', '#ffb54740', '#ffb54780', '#ffb547c0', '#ffb547'];
   return (
     <figure className="flex flex-col gap-2">
-      <figcaption className="text-xs tracking-widest opacity-60">{d.last12}</figcaption>
+      <figcaption className="text-xs tracking-widest opacity-60">
+        {d.last12}
+        {run.best > 0 && ` · ${d.streak(run.current, run.best)}`}
+      </figcaption>
       <div className="flex gap-2">
         <div aria-hidden className="grid grid-rows-7 gap-1 text-[10px] leading-3 opacity-60">
           {d.weekdays.map((w) => (

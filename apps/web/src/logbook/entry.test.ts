@@ -2,7 +2,7 @@ import { buildFlightPlan, type Airport } from '@skyfocus/flight-core';
 import { describe, expect, it } from 'vitest';
 import { startClock } from '../session/clock';
 import type { ActiveFlight } from '../session/db';
-import { entryFor, heatmap, stampsOf, stats, type LogEntry } from './entry';
+import { entryFor, heatmap, stampsOf, stats, streak, type LogEntry } from './entry';
 
 const ap = (iata: string, country: string, lat: number, lon: number): Airport => ({
   iata,
@@ -120,5 +120,37 @@ describe('stats, stamps, heatmap', () => {
     expect(days.length).toBe(7 + 2); // last week + Mon, Tue
     expect(days.at(-1)?.sec).toBe(11400);
     expect(days.at(-1)?.weekday).toBe(1);
+  });
+});
+
+describe('streak', () => {
+  const DAY = 86_400_000;
+  const noon = new Date(2026, 11, 9, 12).getTime(); // local time, as the logbook shows it
+  const on = (daysAgo: number, focusSec = 1500) =>
+    log({ startedAt: noon - daysAgo * DAY, focusSec });
+
+  it('counts days in a row up to today, and the best run', () => {
+    expect(streak([on(0), on(1), on(1), on(2), on(5), on(6)], noon)).toEqual({
+      current: 3,
+      best: 3,
+    });
+    expect(streak([on(0), on(4), on(5), on(6), on(7)], noon)).toEqual({ current: 1, best: 4 });
+  });
+
+  it('keeps the run alive until a whole day passes without a flight', () => {
+    expect(streak([on(1), on(2)], noon).current).toBe(2);
+    expect(streak([on(2), on(3)], noon)).toEqual({ current: 0, best: 2 });
+  });
+
+  it('ignores flights without focus; nothing logged is no streak', () => {
+    expect(streak([on(0, 0), on(1)], noon)).toEqual({ current: 1, best: 1 });
+    expect(streak([], noon)).toEqual({ current: 0, best: 0 });
+  });
+
+  it('uses calendar days: 23:50 and 00:10 are two days', () => {
+    const late = new Date(2026, 11, 8, 23, 50).getTime();
+    const early = new Date(2026, 11, 9, 0, 10).getTime();
+    const e = [log({ startedAt: late }), log({ startedAt: early })];
+    expect(streak(e, early)).toEqual({ current: 2, best: 2 });
   });
 });

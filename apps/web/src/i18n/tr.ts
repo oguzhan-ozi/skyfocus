@@ -247,6 +247,8 @@ export const tr = {
     cols: ['Tarih', 'Rota', 'Odak', 'Durum'],
     weekdays: ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
     last12: 'SON 12 HAFTA',
+    streak: (n: number, best: number) =>
+      n > 0 ? `SERİ ${n} GÜN${best > n ? ` (EN UZUN ${best})` : ''}` : `EN UZUN SERİ ${best} GÜN`,
     noFocus: 'odak yok',
     passportEmpty: 'Pasaportun boş. Bir uçuşu tamamladığında ülkenin damgası basılır.',
     world: (n: number) => `Benim dünyam: ${n} uçuş haritada`,

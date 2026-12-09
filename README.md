@@ -11,7 +11,7 @@ _English: a focus timer that turns each Pomodoro into a real-world flight on a 3
 - **3B uçuş:** MapLibre globe + three.js uçak; taksi, kalkış, seyir, alçalma, iniş. Gerçek güneşe göre gece/gündüz, şehir ışıkları, uydu görüntüsü, bulutlar, beş kamera modu.
 - **Pomodoro çekirdeği:** duraklatma = bekleme turu, sayfa yenilense de kaldığı yerden devam, bitiş bildirimi, ekranı açık tutma.
 - **Kabin:** faza göre değişen uğultu, kemer işareti sesi, kaptan anonsları (Web Speech). Ses dosyası yok, hepsi tarayıcıda üretilir.
-- **Seyir defteri:** istatistikler, "Benim dünyam" haritası, ülkelere göre pasaport damgaları, JSON yedek alma/yükleme.
+- **Seyir defteri:** istatistikler, 12 haftalık odak haritası ve gün serisi, "Benim dünyam" haritası, ülkelere göre pasaport damgaları, JSON yedek alma/yükleme.
 - **PWA:** telefona ya da masaüstüne kurulabilir, Mod A çevrimdışı çalışır.
 - **Türkçe / English**, klavyeyle kullanım, ekran okuyucu desteği. Her ekran otomatik erişilebilirlik testinden (axe, WCAG 2.1 AA) geçer.
 

@@ -155,6 +155,35 @@ export function heatmap(entries: LogEntry[], now: number, weeks = 12) {
   return days;
 }
 
+/** The local calendar day of `t` as a day number; counted in UTC so DST shifts do not break a run. */
+const dayNo = (t: number) => {
+  const d = new Date(t);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+};
+
+/**
+ * Days in a row with focus (local calendar days). The current run survives a day without a flight
+ * yet: it ends only once a whole day passes without one.
+ */
+export function streak(entries: LogEntry[], now: number) {
+  const days = [
+    ...new Set(entries.filter((e) => e.focusSec > 0).map((e) => dayNo(e.startedAt))),
+  ].sort((a, b) => a - b);
+  let best = 0;
+  let run = 0;
+  let prev = Number.NaN;
+  for (const d of days) {
+    run = d === prev + 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d;
+  }
+  const has = new Set(days);
+  const today = dayNo(now);
+  let current = 0;
+  for (let d = has.has(today) ? today : today - 1; has.has(d); d--) current++;
+  return { current, best };
+}
+
 /** One stamp per country, from the first completed arrival there (spec §6.4). */
 export function stampsOf(entries: LogEntry[]) {
   const first = new Map<string, LogEntry>();
