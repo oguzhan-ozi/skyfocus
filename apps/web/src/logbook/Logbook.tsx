@@ -110,7 +110,13 @@ function Summary({ entries }: { entries: LogEntry[] }) {
         {cells.map(([k, v]) => (
           <div key={k} className="rounded-lg bg-[#0b1220] p-4 ring-1 ring-white/10">
             <dt className="text-xs tracking-widest opacity-60">{k.toLocaleUpperCase(locale())}</dt>
-            <dd className="font-mono text-lg">{v}</dd>
+            {/* Narrow cards: break between the parts, never inside "35 nm" or "23 min". */}
+            <dd className="font-mono text-lg">
+              {v
+                .split(' · ')
+                .map((part) => part.replaceAll(' ', ' '))
+                .join(' · ')}
+            </dd>
           </div>
         ))}
       </dl>
