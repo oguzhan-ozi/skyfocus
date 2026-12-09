@@ -299,3 +299,9 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Bulunan:** 360 px'de Mod B uçuşunda "● CANLI · … tahmini varış" şeridi ekranın üstünde, ortadaydı. Telefonda sayaçla faz bilgisinin arasında yer olmadığından ikisinin de üstüne biniyor, ekranın tepesi okunmuyordu. Mod A'daki "Bekleme turundasınız" ve Mod B'deki mola bildirimi de rota çubuğunun üstüne düşüyordu (40 px).
 - **Çözüm:** dar ekranda (`sm` altı) üçü de sayaç bloğunun altına iner, çentik payı (`safe-area-inset-top`) hesaba katılır. Geniş ekranda yerleri değişmedi (1024 px ekran görüntüsüyle bakıldı).
 - **Koruma:** `e2e/mobile.e2e.ts` telefonda bekleme bildiriminin rota çubuğunun altında başladığını denetler. Eski konumla kırmızı (−40 px), düzeltmeyle yeşil.
+
+## 2026-12-09 · D26 · Yan çevrilmiş telefonda uçuş atfı
+
+- **Bulunan:** telefon yan çevrilince (ör. 780 × 360) ekran 640 px'den geniş olduğu için MapLibre atfın tam metnini gösterir. Uçuş haritasının beş kaynağı üç satıra sarıyor ve kontrol satırının altına giriyordu; atıf yarı okunur, düğmelerin arkası karışık görünüyordu. Masaüstünde iki satır ve çakışma yok.
+- **Çözüm:** uçuş haritası yan çevrilmiş telefonda da (yükseklik ≤ 500 px ve dokunmatik ekran) kompakt atıf kullanır; mevcut 8 sn katlama (D24) burada da çalışır. İlk sürümde koşul yalnızca yükseklikti: 800 × 450'lik e2e penceresinde de devreye girdi, açık atıf kutusu yazıların arkasına düştü (axe kontrast hatası, 3 test kırmızı). Dokunmatik koşulu eklendi; masaüstü pencereleri eskisi gibi tam atıf gösterir. Harita açıldıktan sonra telefon döndürülürse ayar güncellenmez; atıf yine dokununca açılır.
+- **Koruma:** `e2e/mobile.e2e.ts` Pixel 7 yan çevrilmiş boyutta atfın kompakt olduğunu ve katlandığını denetler. Düzeltmeden önce kırmızıydı (kompakt değil), sonra yeşil.

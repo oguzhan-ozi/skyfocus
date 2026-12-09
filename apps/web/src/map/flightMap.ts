@@ -327,9 +327,13 @@ export function createFlightMap(
     maxPitch: 95,
     centerClampedToGround: false,
     interactive: false,
-    // Default (responsive) attribution: full on wide screens, an (i) button under 640 px.
     locale: mapLocale(),
+    // Responsive attribution (an (i) button under 640 px), and compact on a phone on its side too:
+    // there the full text wraps to three lines under the controls. Desktop windows keep it full.
     attributionControl: {
+      ...(window.matchMedia('(max-height: 500px) and (pointer: coarse)').matches
+        ? { compact: true }
+        : {}),
       customAttribution: [
         TERRAIN_ATTRIBUTION,
         SATELLITE_ATTRIBUTION,

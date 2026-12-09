@@ -21,6 +21,18 @@ test('phone: attribution folds away and the flight controls are tappable', async
   expect(notice && route && notice.y - (route.y + route.height)).toBeGreaterThanOrEqual(0);
 });
 
+test.describe('on its side', () => {
+  test.use({ viewport: { width: viewport.height, height: viewport.width } });
+
+  test('phone on its side: the flight credits fold too, off the controls', async ({ page }) => {
+    await page.goto('/?debug=1&demo=AYT-IST&t=1500');
+    await expect(page.getByTestId('remaining')).toBeVisible({ timeout: 20_000 });
+    // Wider than 640 px, yet the full credits would wrap under the controls (D26).
+    await expect(page.locator('.maplibregl-ctrl-attrib.maplibregl-compact')).toHaveCount(1);
+    await expect(page.locator('.maplibregl-compact-show')).toHaveCount(0, { timeout: 20_000 });
+  });
+});
+
 test('phone: the background map folds its credits too, off the text above them', async ({
   page,
 }) => {
