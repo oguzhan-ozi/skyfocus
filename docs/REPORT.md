@@ -6,16 +6,16 @@ Sürüm 0.12.0 · ölçüm tarihi 2026-12-09. Ölçümler `npm run perf` ile tek
 
 Özgün spec'in sayısal hedefleri (§8) repoda yok. Aşağıdaki hedefler `PLAN.md` ve `DECISIONS.md`'den, yükleme için Core Web Vitals'ın "iyi" eşiğinden alındı.
 
-| Hedef                                                             | Kaynak                 | Ölçülen                                              | Durum |
-| ----------------------------------------------------------------- | ---------------------- | ---------------------------------------------------- | ----- |
-| Ana JS < 200 KB gzip                                              | PLAN, lazy-load sınırı | 157,6 KB                                             | ✅    |
-| `airports.min.json` < 1,5 MB                                      | D9                     | 914 KB (353 KB gzip)                                 | ✅    |
-| İlk açılış LCP ≤ 2,5 sn (yavaş 4G, 4× yavaş CPU, telefon ekranı)  | Core Web Vitals        | 1,47 sn                                              | ✅    |
-| Tekrar açılış ağsız (service worker)                              | D18                    | hazır 0,37 sn, 0 KB ağ                               | ✅    |
-| Uçuş ekranı ≥ 30 fps (uygulamanın varsayılan sınırı), laptop iGPU | PLAN M1/M12            | ortalama 46–61 (masaüstü), 58–91 (telefon öykünmesi) | ✅    |
-| Uzun uçuşta heap büyümesi < 20 MB                                 | M12                    | 17,9 → 20,3 MB (160 sn, ×200)                        | ✅    |
-| 6 uçuş arka arkaya: heap büyümesi < 15 MB, WebGL uyarısı yok      | M12                    | +2,3 MB, uyarı yok                                   | ✅    |
-| Telefon FPS'i                                                     | PLAN, risk 4           | ölçülmedi (aşağıdaki tablo)                          | ⏳    |
+| Hedef                                                                               | Kaynak                 | Ölçülen                                              | Durum |
+| ----------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------- | ----- |
+| Ana JS < 200 KB gzip                                                                | PLAN, lazy-load sınırı | 157,6 KB                                             | ✅    |
+| `airports.min.json` < 1,5 MB                                                        | D9                     | 914 KB (353 KB gzip)                                 | ✅    |
+| İlk açılış LCP ≤ 2,5 sn (yavaş 4G, 4× yavaş CPU, telefon ekranı)                    | Core Web Vitals        | 1,47 sn                                              | ✅    |
+| Tekrar açılış ağsız (service worker)                                                | D18                    | hazır 0,37 sn, 0 KB ağ                               | ✅    |
+| Uçuş ekranı ≥ 30 fps (uygulamanın varsayılan sınırı), laptop iGPU                   | PLAN M1/M12            | ortalama 46–61 (masaüstü), 58–91 (telefon öykünmesi) | ✅    |
+| Uzun uçuşta heap büyümesi < 20 MB                                                   | M12                    | 17,9 → 20,3 MB (160 sn, ×200)                        | ✅    |
+| 6 uçuş arka arkaya: heap < 15 MB büyür, düğüm ve dinleyici sabit, WebGL uyarısı yok | M12, D23               | +1,9 MB; 845 düğüm, 217 dinleyici sabit; uyarı yok   | ✅    |
+| Telefon FPS'i                                                                       | PLAN, risk 4           | ölçülmedi (aşağıdaki tablo)                          | ⏳    |
 
 ## Ortam
 
@@ -75,11 +75,11 @@ DOM düğümü 146'da sabit kaldı. Konsolda WebGL uyarısı yok. Düzeltmeden �
 
 | Uçuş       | 1    | 2    | 3    | 4    | 5    | 6    |
 | ---------- | ---- | ---- | ---- | ---- | ---- | ---- |
-| Heap (MB)  | 14,4 | 15,2 | 16,0 | 16,3 | 16,5 | 16,7 |
-| DOM düğümü | 846  | 848  | 850  | 852  | 854  | 856  |
-| Dinleyici  | 217  | 218  | 219  | 220  | 221  | 222  |
+| Heap (MB)  | 14,4 | 15,0 | 15,7 | 16,0 | 16,1 | 16,3 |
+| DOM düğümü | 845  | 845  | 845  | 845  | 845  | 845  |
+| Dinleyici  | 217  | 217  | 217  | 217  | 217  | 217  |
 
-Heap artışı her uçuşta azalıyor (önbellekler doluyor), WebGL bağlamı her seferinde bırakılıyor. Uçuş başına 2 DOM düğümü ve 1 dinleyici kalıyor (bilinen sınırlar).
+Heap artışı her uçuşta azalıyor (önbellekler doluyor). Biten uçuşlardan geriye bir şey birikmiyor: DOM düğümü ve dinleyici sayısı sabit, test bunu her koşuda denetler. İlk ölçümde uçuş başına 2 düğüm ve 1 dinleyici kalıyordu (846 → 856, 217 → 222; D23).
 
 ## Paket içeriği
 
@@ -122,7 +122,7 @@ KB = 1024 bayt, `e2e/budget.e2e.ts` ile aynı. Toplam `dist/` 4,7 MB; service wo
 - **Uydu görüntüsü yalnızca ticari olmayan kullanım içindir** (EOxCloudless 2024, CC BY-NC-SA 4.0). Uygulama ticari bir ürüne dönüşürse bu katman değiştirilmelidir.
 - **iOS:** sessiz modda (yan anahtar) Web Audio çalmaz; kabin sesi ancak sessiz mod kapalıyken duyulur. Ana ekrana eklenen PWA'da bildirimler iOS 16.4+ ister.
 - **Uçuş sesleri ve anonslar** tarayıcının sentezleyicisine bağlıdır; Türkçe ses yüklü değilse tarayıcı başka bir sesle okur.
-- **Uçuş başına 2 DOM düğümü ve 1 dinleyici** hâlâ birikiyor (6 uçuşta +10 düğüm, +5 dinleyici; heap'e etkisi ölçülemeyecek kadar küçük). Kaynağı bulunmadı.
+- **Haritasız ekranda son harita:** kalkış tablosuna dönülünce son uçuşun haritası yeni bir harita açılana kadar bellekte kalır (~3 MB, birikmez). Nedeni MapLibre'nin işçi iptali; önleyen ayar uçuş sırasında daha çok bellek harcadığı için kullanılmadı (D23).
 
 ## Gerçek cihaz ölçümü
 

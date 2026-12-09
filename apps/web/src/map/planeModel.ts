@@ -46,6 +46,22 @@ export function loadPlaneModel(
   });
 }
 
+/**
+ * Frees what a renderer holds of a model from `loadPlaneModel`. Clones share the cached geometry,
+ * material and texture, and each renderer that draws them listens on them for 'dispose': without
+ * this, every finished flight's renderer and map canvas stay reachable from the cache (D23).
+ */
+export function releaseModel(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    for (const m of [o.material].flat()) {
+      for (const v of Object.values(m) as unknown[]) if (v instanceof THREE.Texture) v.dispose();
+      m.dispose();
+    }
+  });
+}
+
 // Fallback while the model loads (or when it cannot): procedural airliner, ~A320 proportions, metres.
 // Axes: nose −Z, right wing +X, up +Y.
 export function buildPlane(): THREE.Group {

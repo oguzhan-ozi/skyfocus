@@ -278,3 +278,12 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
   - Scenery `<main>`'in sonuna taşındı. Ekranda yeri değişmez (sabit konumlu, arkada), ama atıflar okuma ve Tab sırasında sona düşer.
   - MapLibre'nin kendi etiketleri ("Map", "Toggle attribution", "Map marker") Türkçe arayüzde İngilizce kalıyordu. Üç harita da `locale` ile arayüz dilinde açılıyor (`map/style.ts` → `mapLocale`).
 - **Koruma:** `e2e/axe.ts` her taramada `aria-hidden` içinde görünür ve odaklanabilir öğe arar. Mutlu yol, ana ekranı globun atıfları yüklendikten sonra tarar. Düzeltmeden önce kırmızıydı (4 öğe), sonra yeşil.
+
+## 2026-12-09 · D23 · Biten uçuşlar bellekte birikiyordu
+
+- **Bulunan:** Arka arkaya uçuşlarda her uçuş 2 DOM düğümü ve 1 dinleyici bırakıyordu (REPORT'ta kaynağı bulunamamış bilinen sınırdı). Heap anlık görüntüsünde kopan harita tuvalinin tutma yolu izlendi (CDP, geçici prob). Neden: `loadPlaneModel` GLB'yi modül düzeyinde önbelleğe alır, her uçuş onu `clone()` ile kopyalar. Kopyalar geometriyi, malzemeyi ve dokuyu paylaşır. three.js'in her çizicisi çizdiği malzemeye bir `dispose` dinleyicisi ekler, `renderer.dispose()` bunu kaldırmaz. Böylece önbellekteki malzeme biten her uçuşun çizicisini tutuyordu, çizici de harita tuvalini ve WebGL bağlamının JS nesnelerini.
+- **Çözüm:** Uçak katmanı kaldırılırken `releaseModel` modelin geometrisini, malzemesini ve dokusunu `dispose` eder. Önbellekteki veri yerinde kalır, sonraki uçuşun çizicisi onu yeniden yükler (her uçuşun zaten yeni bir WebGL bağlamı var). İkinci uçuşta model ve dokusu ilk uçuştakiyle aynı görünüyor (ekran görüntüleriyle karşılaştırıldı).
+- **Ayrıca:** dar ekranda atıfı 8 sn sonra katlayan zamanlayıcı artık `destroy()`'da temizleniyor. V8'de aynı fonksiyondaki kapanışlar bağlamı paylaştığından zamanlayıcı, çalışana kadar haritayı da tutuyordu.
+- **Sonuç:** kalkış tablosunda 6 uçuş boyunca 845 DOM düğümü ve 217 dinleyici, sabit. Önce 846 → 856 ve 217 → 222.
+- **Koruma:** `perf/memory.perf.ts` ikinci uçuştan sonra düğüm ve dinleyici artışına izin vermez. `releaseModel` çağrısı kaldırılınca kırmızı (+8 düğüm), geri gelince yeşil.
+- **Bilerek bırakılan:** haritası olmayan bir ekrana dönülünce (kalkış tablosu) MapLibre işçi havuzunu kapatır, yarıda kalan mesajları bir `Error` ile iptal eder. Bu hatanın yığın izi son haritayı yeni bir harita açılana kadar tutar (79 düğüm, ~3 MB). Birikmez. MapLibre'nin `prewarm()`'ı havuzu açık tutarak bunu önlüyor, ama uzun uçuşta heap'i yaklaşık 3 MB artırdı (varışta 17,0 yerine 20,4 MB). Kazanç olmadığı için uygulanmadı.

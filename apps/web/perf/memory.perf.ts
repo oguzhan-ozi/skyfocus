@@ -72,5 +72,10 @@ test('flights back to back release the map and WebGL (6 × board → cancel)', a
   const first = samples[0];
   const last = samples.at(-1);
   expect(first && last && last.heapMB - first.heapMB).toBeLessThan(15);
+  // After the first flight (one-time warm-up) nothing may stay behind: a few nodes or a listener per
+  // flight here is a whole old map kept alive (D23).
+  const warm = samples[1];
+  expect(warm && last && last.nodes - warm.nodes).toBeLessThanOrEqual(0);
+  expect(warm && last && last.listeners - warm.listeners).toBeLessThanOrEqual(0);
   expect(webgl).toEqual([]);
 });
