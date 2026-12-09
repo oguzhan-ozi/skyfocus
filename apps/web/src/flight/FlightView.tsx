@@ -517,9 +517,10 @@ export default function FlightView(props: Props) {
           {d.flight.noMap}
         </p>
       )}
+      {/* Phones have no room between the timer and the phase: these notices go below the timer. */}
       {live && status && (
         <p
-          className={`absolute inset-x-0 top-4 mx-auto w-fit rounded bg-black/50 px-3 py-1 text-center font-mono text-xs ${fade(hidden)}`}
+          className={`absolute inset-x-0 top-[calc(max(1rem,env(safe-area-inset-top))+8rem)] mx-auto w-fit rounded bg-black/50 px-3 py-1 text-center font-mono text-xs sm:top-4 ${fade(hidden)}`}
         >
           <span className="text-red-400">{d.flight.live}</span> · {live.callsign} · {d.flight.eta}{' '}
           {new Date(status.etaMs).toLocaleTimeString(locale(), {
@@ -534,7 +535,7 @@ export default function FlightView(props: Props) {
       {live?.onBreak && (
         <p
           role="status"
-          className="absolute inset-x-0 top-24 mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm"
+          className="absolute inset-x-0 top-[calc(max(1rem,env(safe-area-inset-top))+11rem)] mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm sm:top-24"
         >
           {d.flight.onBreak}
           <span className="block text-xs opacity-70">{d.flight.onBreakNote}</span>
@@ -543,7 +544,7 @@ export default function FlightView(props: Props) {
       {paused && (
         <p
           role="status"
-          className="absolute inset-x-0 top-24 mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm"
+          className="absolute inset-x-0 top-[calc(max(1rem,env(safe-area-inset-top))+11rem)] mx-auto w-fit rounded bg-black/60 px-4 py-2 text-center font-mono text-sm sm:top-24"
         >
           {d.flight.holding}
           <span className="block text-xs opacity-70">

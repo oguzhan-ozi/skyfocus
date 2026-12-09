@@ -15,6 +15,10 @@ test('phone: attribution folds away and the flight controls are tappable', async
   // A plain click (no force) fails if anything overlaps the button.
   await page.getByRole('button', { name: 'Duraklat' }).click();
   await expect(page.getByRole('button', { name: 'Devam et' })).toBeVisible();
+  // No room beside the timer on a phone: the holding notice goes below its block, not over it.
+  const notice = await page.getByRole('status').filter({ hasText: 'Bekleme turu' }).boundingBox();
+  const route = await page.getByRole('img', { name: /Rotanın %\d+ kadarı uçuldu/ }).boundingBox();
+  expect(notice && route && notice.y - (route.y + route.height)).toBeGreaterThanOrEqual(0);
 });
 
 test('phone: the background map folds its credits too, off the text above them', async ({

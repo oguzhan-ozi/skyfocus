@@ -293,3 +293,9 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Bulunan:** 360 px genişlikte ekran görüntüsüyle bakıldı. Ana ekrandaki arka plan haritasının atfı hep açık kalıyordu. MapLibre dar ekranda atfı açık başlatır ve ilk sürüklemede katlar; bu harita etkileşimsiz olduğu için hiç katlanmıyordu. Sayfanın en altındaki "Bugün … odak" satırı açık gri atıf kutusunun üstüne düşüp okunmuyordu. Uçuş haritası aynı nedenle atfı 8 sn sonra katlıyordu (M10).
 - **Çözüm:** katlama `map/style.ts` → `foldCreditsLater`'a taşındı; uçuş haritası ve arka plan haritası (ana ekran, aktarma) birlikte kullanıyor. Atıf ilk 8 sn açık görünür, sonra (i) düğmesine katlanır, dokununca açılır.
 - **Koruma:** `e2e/mobile.e2e.ts` telefonda ana ekranın atfının önce açık olduğunu, sonra katlandığını denetler. Düzeltmeden önce kırmızıydı (20 sn sonra hâlâ açık), sonra yeşil.
+
+## 2026-12-09 · D25 · Telefonda uçuş ekranı bildirimleri
+
+- **Bulunan:** 360 px'de Mod B uçuşunda "● CANLI · … tahmini varış" şeridi ekranın üstünde, ortadaydı. Telefonda sayaçla faz bilgisinin arasında yer olmadığından ikisinin de üstüne biniyor, ekranın tepesi okunmuyordu. Mod A'daki "Bekleme turundasınız" ve Mod B'deki mola bildirimi de rota çubuğunun üstüne düşüyordu (40 px).
+- **Çözüm:** dar ekranda (`sm` altı) üçü de sayaç bloğunun altına iner, çentik payı (`safe-area-inset-top`) hesaba katılır. Geniş ekranda yerleri değişmedi (1024 px ekran görüntüsüyle bakıldı).
+- **Koruma:** `e2e/mobile.e2e.ts` telefonda bekleme bildiriminin rota çubuğunun altında başladığını denetler. Eski konumla kırmızı (−40 px), düzeltmeyle yeşil.
