@@ -313,7 +313,7 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
 - **Kalıcı depolama:** service worker'ın karo önbellek sınırları büyütüldü (D18'deki değerlerin yerine): vektör 4.000, uydu 6.000, arazi 2.000, gece ışıkları 1.000 (en fazla ~0,5 GB; kota dolarsa yine temizlenir, 30 gün ömür). Terminalde "Harita önbelleğini temizle" düğmesi yalnızca `map-*` önbelleklerini siler, boşalan yeri söyler; uygulama kabuğu, uçuşlar ve seyir defteri kalır. Tarayıcının kendi HTTP önbelleği JS'ten silinemez, ona dokunmaz.
 - **Atıf:** uçuşta atıf her ekranda (i) düğmesi; kalkışta açık görünür, 8 sn sonra katlanır, dokununca açılır. Tamamen kaldırılmadı: OpenStreetMap (ODbL) ve CC BY lisansları atfın erişilebilir olmasını şart koşuyor. Atıf şeridi kalkınca "Uçuşu bitir" düğmesinin arkası parlak zemin oldu; ek soluklaştırması (`opacity-80`) axe kontrast hatası verdi, kaldırıldı.
 - **Kalite:** fareli cihazlarda kare sınırı 30 → 60 fps (kamera çevirmek akıcı); dokunmatik cihazlar pil ve ısı için 30'da kalır. Denenen ve alınmayan: uzak karolarda daha yüksek ayrıntı (`setSourceTileLodParams` 5/5 ve 4/8) karo sayısını 86'dan 234 ve 411'e çıkardı, ekran görüntüsünde fark güçlükle seçiliyor; daha çok karo, daha çok boş yer demek.
-- **Koruma:** `e2e/maptiles.e2e.ts` masaüstünde uçuş atfının katlandığını ve düğmenin yalnızca harita önbelleklerini sildiğini denetler.
+- **Koruma:** `e2e/maptiles.e2e.ts` masaüstünde uçuş atfının katlandığını, düğmenin yalnızca harita önbelleklerini sildiğini ve bir uçuşun gördüğü karoların (uydu, vektör, arazi) service worker önbelleğine yazıldığını denetler.
 
 ## 2026-12-09 · D28 · Grafik: seyirde rölyef, uçakta gökyüzü yansıması
 

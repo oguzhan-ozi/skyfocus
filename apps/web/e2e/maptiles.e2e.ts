@@ -20,3 +20,15 @@ test('the terminal clears the map caches and keeps the rest', async ({ page }) =
   expect(left).toContain('other');
   expect(left.filter((n) => n.startsWith('map-'))).toEqual([]);
 });
+
+test('the service worker keeps the map tiles a flight has seen (D27)', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.goto('/?debug=1&demo=AYT-IST&t=2000'); // now controlled by the service worker
+  await expect(page.getByTestId('remaining')).toBeVisible({ timeout: 30_000 });
+  const count = (name: string) =>
+    page.evaluate(async (n) => (await (await caches.open(n)).keys()).length, name);
+  // Satellite tiles come through the keep:// protocol: they must still reach the cache.
+  for (const name of ['map-satellite', 'map-vector', 'map-terrain'])
+    await expect.poll(() => count(name), { timeout: 20_000 }).toBeGreaterThan(0);
+});
