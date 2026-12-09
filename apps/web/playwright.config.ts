@@ -4,7 +4,9 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.ts', // not *.spec.ts: vitest would pick those up
   timeout: 60_000,
-  // Parallel WebGL flights share the CPU: give the UI more than the default 5 s to answer.
+  // Parallel WebGL flights share the CPU and the GPU. The default (half the cores: 8 here) starved
+  // first loads past any sane timeout; 4 runs the suite in ~1.7 min. Still, give the UI 10 s to answer.
+  workers: 4,
   expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://localhost:4180',

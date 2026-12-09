@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Backoff, RateLimited } from './client';
+import { Backoff, isAirlineCallsign, RateLimited } from './client';
 
 describe('Backoff', () => {
   it('doubles on errors up to a cap, honours Retry-After, resets on success', () => {
@@ -24,5 +24,14 @@ describe('aircraftForType', () => {
     expect(aircraftForType('A359')).toBe('B789');
     expect(aircraftForType('AT76')).toBe('ATR72');
     expect(aircraftForType('')).toBe('A320N');
+  });
+});
+
+describe('isAirlineCallsign', () => {
+  it('accepts airline flight numbers and skips registrations', () => {
+    for (const cs of ['THY4KZ', 'BAW12', 'PGT1RN', 'EZY14WP', 'TST101'])
+      expect(isAirlineCallsign(cs)).toBe(true);
+    for (const cs of ['TCJRA', 'N123AB', 'DEABC', 'G-ABCD', 'THY'])
+      expect(isAirlineCallsign(cs)).toBe(false);
   });
 });

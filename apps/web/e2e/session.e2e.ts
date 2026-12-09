@@ -103,6 +103,13 @@ test('cancelling a flight returns to the departure board of the origin', async (
   await boardFirstFlight(page, '50 dk');
   await page.getByRole('button', { name: 'Biniş Yap' }).click();
   await expect(timer(page)).toBeVisible({ timeout: 10_000 });
+  // ? lists the keyboard shortcuts, Esc closes the list.
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: 'Klavye kısayolları' });
+  await expect(help).toContainText('Kamerayı döndür');
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Uçuşu bitir' }).click({ force: true });
   await expect(page.getByRole('heading', { name: /KALKIŞLAR · IST/ })).toBeVisible();
@@ -128,4 +135,21 @@ test('a flight that ended while the app was closed shows the arrival screen', as
   await expect(page.getByRole('heading', { name: /Hoş geldiniz/ })).toBeVisible();
   await page.getByRole('button', { name: /Aktarmaya geç/ }).click();
   await expect(page.getByText('AKTARMA · SAW')).toBeVisible();
+});
+
+test('flight controls fade after 3 s, but not under a resting mouse; one move brings them back for the click', async ({
+  page,
+}) => {
+  await page.goto('/?debug=1&demo=AYT-IST&t=2000');
+  await expect(timer(page)).toBeVisible({ timeout: 30_000 });
+  const pause = page.getByRole('button', { name: 'Duraklat' });
+  const controls = pause.locator('..');
+  await page.mouse.move(100, 100);
+  await pause.hover();
+  await page.waitForTimeout(3500);
+  await expect(controls).not.toHaveClass(/pointer-events-none/);
+  await page.mouse.move(100, 100);
+  await expect(controls).toHaveClass(/pointer-events-none/, { timeout: 5000 });
+  await pause.click({ force: true }); // move + click straight away, as a hand does
+  await expect(page.getByRole('status')).toContainText('Bekleme turundasınız');
 });

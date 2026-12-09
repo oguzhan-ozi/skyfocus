@@ -223,3 +223,39 @@ Donanım: Intel Raptor Lake-P UHD (tümleşik) — `ANGLE (Intel, Mesa … OpenG
   - `i18n.e2e.ts`: dil değişir, sayfa yenilenince korunur; İngilizce tarayıcıda uygulama İngilizce açılır.
   - `cabin.e2e.ts`: anonslar sırayla ve doğru dilde gelir (`speechSynthesis` kaydedilir). M sesi kapatır, ayar yenilemeden sonra korunur.
   - Paralel WebGL testleri CPU'yu paylaştığı için `expect` zaman aşımı 10 sn yapıldı; 90 dakikalık mutlu yol `test.slow()` ile işaretlendi.
+
+## 2026-12-09 · D20 · Performans ölçümü, kamera merkezi, yayın hazırlığı (M12)
+
+- **Ölçüm paketi:** `npm run perf` (`apps/web/perf/`, ayrı Playwright config, tek worker, `vite preview` + gerçek CSP). Sonuçlar ve hedef tablosu `docs/REPORT.md`'de.
+  - Yükleme: telefon profili, Slow 4G + 4× yavaş CPU; ilk açılış ve service worker'lı tekrar açılış.
+  - FPS: masaüstü 1280×720 ve Pixel 7 öykünmesi. Sahneler apron, seyir ve yaklaşma; seyirde beş kamera. 30 fps sınırı kaldırılarak (`fps=240`) ölçülür ki pay görünsün.
+  - Bellek: IST→JFK ×200 uzun uçuş ve arka arkaya 6 uçuş. CDP ile GC sonrası heap, DOM düğümü ve dinleyici sayısı. WebGL uyarısı olmamalı.
+  - `e2e/budget.e2e.ts` her e2e koşusunda bütçeleri denetler: ana JS < 200 KB gzip, `airports.min.json` < 1,5 MB. `npm run analyze` paket haritasını (`rollup-plugin-visualizer`) üretir.
+- **Bulunan: harita merkezi uçaktaydı.** Takip ve sinematik kamera haritanın merkezini uçağa koyuyordu; seyirde bu, 11 km yükseklikte zoom 19 demek. MapLibre karoları merkezin yüksekliğindeki bir düzleme yerleştirir; o düzlem kameranın hemen altında kalıyordu. Sonuçları:
+  - Kamera aşağı bakınca (aşağı ok ×4 ya da sinematiğin ikinci çekimi, ~24. sn) karo sayısı patladı. Her yeni karo bütün karoları yeniden taradığı için (O(N²)) sekme dondu, sonra çöktü.
+  - ×200'de heap 20 sn'de ~40 MB büyüdü (160 sn'de 28 → 306 MB).
+  - Seyirde yer adları ve yollar eksik yüklendi.
+- **Çözüm: `recenter` (`map/camera.ts`).** Her karede merkezi görüş ışını boyunca zemine doğru kaydırır. Görüntü değişmez, çünkü kamera aynı yerde kalır.
+  - Sınırlar: en fazla 10 km (MapLibre'nin ufku görmeyen ışın için kullandığı değer) ve zoom ≥ 12,1. Zoom 12'nin altında globe küre olarak çizilir, uçak katmanı ise mercator'da çalışır.
+  - Hesap MapLibre'nin mercator biriminde ve kendi dünya yarıçapıyla (6 371 008,8 m) yapılır. İlk sürüm metreyle çalışıyordu: 11 km irtifa yeni merkezin enleminde metreye çevrilince uçak ekranda ~13 m kaydı.
+- **Yan etki: yakın düzlem.** MapLibre yakın kırpma düzlemini merkez uzaklığının ~1/75'ine koyar. Merkez 10 km'de olunca düzlem 133 m'ye çıktı; 110 m'deki uçak ve pencereden görünen kanat kırpıldı.
+  - `pullNearPlane` three.js katmanının matrisinde yalnızca yakın düzlemi öne çeker, uzak düzlem aynı kalır. Her nokta için clip z = −A·w + B olduğundan A ve B matrisin iki satırından bulunur.
+  - Düzlem uçak uzaklığının %10'una, en az 0,3 m'ye çekilir. Bu yalnızca harita uçağın tamamen ötesindeyken gerekir. O karelerde derinlik tamponu temizlenir ve uçak haritanın üstüne çizilir, çünkü derinlikler artık haritanınkiyle uyuşmaz. Yerde merkez zaten yakın; orada hiçbir şey değişmedi.
+  - Pencere görünümünde kanat ilk kez görünüyor: önceki düzende de merkez 10 km'deydi ve kanat kırpılıyordu.
+- **Sonuç:** aşağı bakan kamera ve sinematik 45 sn boyunca donmadan çalışıyor (`e2e/camera.e2e.ts`). Uzun uçuşta heap ~20 MB'ta sabit. Seyirde etiketler yükleniyor.
+- **Diğer düzeltmeler:**
+  - `map.remove()` custom katmanların `onRemove`'unu çağırmıyor. three.js renderer'ı ve dinleyicileri kalıyor, MapLibre'nin bilerek düşürdüğü bağlamı "Context Lost" diye raporluyordu. Uçuş başına 4 dinleyici birikiyordu. `destroy` artık önce uçak katmanını kaldırıyor. Kalan birikme uçuş başına 1 dinleyici ve 2 DOM düğümü; kaynağı bulunamadı (`REPORT.md`, bilinen sınırlar).
+  - Gece binaları: 3B binalar gece beyaz parlıyordu. `setLight` rengi gün ışığıyla birlikte kararır.
+  - Liberty'nin yol kalkanı katmanları her açılışta filtre uyarısı üretiyordu ve uçaktan okunmuyordu. Otobüs ve tren durağı simgeleri (`poi_transit`) kalkışta ve yaklaşmada zemini kaplıyordu. İkisi de iki haritadan çıkarıldı; havalimanlarının kendi katmanı var. Stil adresi ve katman süzgeci `map/style.ts`'de ortak.
+  - Ufuk dikişi (D16'dan açık): gündüz seyirde ve 5.400 ft'te (arazi açık) büyütülmüş görüntülerde görülmedi. Ufuktaki koyu şerit denizdir.
+  - adsbdb'ye yalnızca havayolu çağrı işaretleri sorulur (ICAO 3 harf + rakam, ör. THY4KZ). Tescil işaretleri (TCJRA) ve boş değerler her seferinde 404 dönüyordu.
+- **Yayın hazırlığı:** `README.md` (TR + EN özet, kısayollar, komutlar, lisans tablosu), `docs/DEPLOY.md` (Netlify kurulumu, yayın sonrası kontrol listesi, kotalar, geri alma), `docs/REPORT.md` (ölçümler, bilinen sınırlar, yayın öncesi denetim).
+- **Klavye kısayolları penceresi:** uçuş ekranında `?` tuşu ya da düğmesi kısayol listesini açar, `Esc` kapatır (dialog, odak kapatma düğmesinde).
+- **Uçuş kontrolleri tıklamayı kaçırıyordu** (e2e, 800×450). İki neden:
+  - `?debug=1` hız paneli, `?` düğmesiyle uzayan kontrol satırının sol ucunu ("Duraklat") örtüyordu. Panel satırın üstüne taşındı.
+  - Kontroller 3 sn sonra solunca tıklanamaz olur (`pointer-events: none`). Onları uyandıran fare hareketi React'in sırasını bekliyordu. Ana iş parçacığı meşgulken (ör. kokpit kamerası) hareketin hemen ardından gelen tıklama haritaya düşüyordu. Uyandırma artık `flushSync` ile anında yapılıyor.
+  - Fare kontrollerin üstünde dururken kontroller artık solmuyor. Eskiden imlecin altından kayboluyorlardı ve hareketsiz yapılan sonraki tıklama haritaya gidiyordu. Dokunmatikte davranış aynı: solmuş kontrole ilk dokunuş yalnızca onları gösterir.
+  - Test: `session.e2e.ts` → "flight controls fade…". Koruma satırı kapatılınca kırmızıya döndüğü doğrulandı.
+- **e2e kararlılığı:** tam koşuda her seferinde başka bir ilk yükleme adımı (arama işçisi, uçuş ekranı parçası) 10 sn'yi aşıyordu; testler tek başına geçiyordu. 16 çekirdekli makinede Playwright 8 tarayıcı açıyordu. Her biri bir WebGL uçuşu çiziyor ve tek süreçli önizleme sunucusundan 4,5 MB'lık service worker önbelleğini indiriyordu.
+  - Zaman aşımlarını büyütmek yerine `workers: 4`. İki tam koşu 17/17 geçti, her biri ~1,6 dk.
+  - Demo bağlantısı (`?demo=`) uçuşu kaydedip normal devam yolundan açıyor. Süresi geçmiş bir demo (seyir defteri testi) varış ekranına harita motorunu yüklemeden gidiyor; bu, uygulama kapalıyken biten gerçek bir uçuşun yolu.

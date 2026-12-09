@@ -2,6 +2,8 @@
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { visualizer } from 'rollup-plugin-visualizer';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -97,8 +99,20 @@ const pwa = VitePWA({
   },
 });
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), netlifyFunctions(), pwa],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    netlifyFunctions(),
+    pwa,
+    // `npm run analyze`: treemap of every chunk (gzip sizes), written next to dist so it is never deployed.
+    mode === 'analyze' &&
+      visualizer({
+        filename: fileURLToPath(new URL('stats.html', import.meta.url)),
+        gzipSize: true,
+        template: 'treemap',
+      }),
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(
       (
@@ -112,4 +126,4 @@ export default defineConfig({
   build: { assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined) },
   preview: { headers: csp ? { 'Content-Security-Policy': csp } : {} },
   test: { name: 'web', environment: 'node' },
-});
+}));

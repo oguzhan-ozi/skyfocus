@@ -157,11 +157,9 @@ export function App() {
       if (demo) {
         const [o = '', d = ''] = demo.toUpperCase().split('-');
         const r = await restore(o, d).catch(() => null);
-        if (r) {
-          const f = newFlight(r.origin, r.dest, r.plan, undefined, Number(params.get('t')) || 0);
-          await saveActiveFlight(f);
-          return setScreen({ kind: 'flight', intro: false, flight: f, ...r });
-        }
+        // Saved like a real flight: the resume below opens it, or its arrival once past the block time.
+        const t = Number(params.get('t')) || 0;
+        if (r) await saveActiveFlight(newFlight(r.origin, r.dest, r.plan, undefined, t));
       }
       // Resume a flight left by a reload or a closed app (spec §6.2).
       const active = await loadActiveFlight();

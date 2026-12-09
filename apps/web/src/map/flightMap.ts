@@ -18,7 +18,14 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import * as THREE from 'three';
-import { renderAltitudeM, smooth, smoothAngle, zoomForDistance } from './camera';
+import {
+  pullNearPlane,
+  recenter,
+  renderAltitudeM,
+  smooth,
+  smoothAngle,
+  zoomForDistance,
+} from './camera';
 import {
   altMOf,
   blendCam,
@@ -32,6 +39,7 @@ import {
   type Pose,
 } from './cameraModes';
 import { createClouds } from './clouds';
+import { keepLayer, STYLE_URL } from './style';
 import { lightingFor, type Lighting } from './lighting';
 import { createNavLights } from './navLights';
 import { buildPlane, loadPlaneModel, modelLengthM } from './planeModel';
@@ -41,7 +49,6 @@ import { registerTerrainProtocol, TERRAIN_TILES } from './terrain';
 setWorkerUrl(workerUrl);
 registerTerrainProtocol();
 
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 /** EOxCloudless (Sentinel-2, 10 m/px; native up to z14, overzoomed beyond). CC BY-NC-SA 4.0, see DATA_SOURCES. */
 const SATELLITE_TILES =
   'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
@@ -155,6 +162,8 @@ interface SceneState {
   sunDir: THREE.Vector3;
 }
 
+const PLANE_LAYER = 'skyfocus-plane';
+
 function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInterface {
   const scene = new THREE.Scene();
   const ambient = new THREE.HemisphereLight(0xdfe9ff, 0x5a5a50, 2.2);
@@ -193,7 +202,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
   const scale = new THREE.Vector3();
 
   return {
-    id: 'skyfocus-plane',
+    id: PLANE_LAYER,
     type: 'custom',
     renderingMode: '3d',
     onAdd(map, gl) {
@@ -233,7 +242,13 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       toCamera.set(-Math.sin(b) * Math.sin(p), Math.cos(p), Math.cos(b) * Math.sin(p));
       clouds.update(s.lat, s.lon, s.altFt * FT, toCamera);
       camera.projectionMatrix = m.fromArray(args.defaultProjectionData.mainMatrix).multiply(model);
+      const [, , , w0, , , , w1, , , , w2, , , , w3] = m.elements;
+      const toPlaneM = w3 / Math.hypot(w0, w1, w2);
+      const pulled = pullNearPlane(m.elements, Math.max(0.3, 0.1 * toPlaneM));
       renderer.resetState();
+      // Our depths no longer match the map's. The near plane moves only when all of the map lies
+      // beyond the aircraft (and the wing, from the window seat), so draw over it.
+      if (pulled) renderer.clearDepth();
       renderer.render(scene, camera);
     },
   };
@@ -376,13 +391,15 @@ export function createFlightMap(
         'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
       },
       layers: [
-        ...next.layers.flatMap((l) =>
-          l.id === SATELLITE_BEFORE
-            ? [satelliteLayer, l]
-            : l.id === NIGHT_BEFORE
-              ? [...nightLayers, l]
-              : [l],
-        ),
+        ...next.layers
+          .filter(keepLayer)
+          .flatMap((l) =>
+            l.id === SATELLITE_BEFORE
+              ? [satelliteLayer, l]
+              : l.id === NIGHT_BEFORE
+                ? [...nightLayers, l]
+                : [l],
+          ),
         {
           id: 'route-remaining',
           type: 'line',
@@ -506,7 +523,7 @@ export function createFlightMap(
       const cam = blendFrom && k < 1 ? blendCam(blendFrom, target, ease(k)) : target;
       if (k >= 1) blendFrom = null;
       applied = cam;
-      map.jumpTo(cam);
+      map.jumpTo(recenter(cam, ground ?? 0, h));
       state.view = { bearingDeg: cam.bearing, pitchDeg: cam.pitch };
       // LOD: far cameras (map mode, zoomed-out chase) show the icon instead of the model.
       const dist = cameraDistanceM(mode, CHASE.distanceM * offset.zoomFactor, tSec);
@@ -579,6 +596,10 @@ export function createFlightMap(
         state.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
         paint('satellite', 'raster-brightness-max', q(L.satelliteBrightness));
         paint('night-shade', 'fill-opacity', q(L.shadeOpacity));
+        if (paintCache.get('light') !== L.buildingLight) {
+          paintCache.set('light', L.buildingLight);
+          map.setLight({ color: L.buildingLight });
+        }
         const sky = JSON.stringify(L.sky);
         if (paintCache.get('sky') !== sky) {
           paintCache.set('sky', sky);
@@ -618,6 +639,9 @@ export function createFlightMap(
     },
     destroy() {
       marker.remove();
+      // map.remove() skips custom layers' onRemove: without this three.js keeps its renderer and
+      // listeners, and reports the context MapLibre then drops as "Context Lost".
+      if (map.getLayer(PLANE_LAYER)) map.removeLayer(PLANE_LAYER);
       map.remove();
     },
     renders: () => renders,

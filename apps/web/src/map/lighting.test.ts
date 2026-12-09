@@ -8,11 +8,13 @@ describe('lightingFor', () => {
     expect(noon.sky.sky).toBe('#2a5ea8');
     expect(noon.shadeOpacity).toBe(0);
     expect(noon.cityLightsOpacity).toBe(0);
+    expect(noon.buildingLight).toBe('#ffffff');
     const night = lightingFor(-30);
     expect(night.day).toBe(0);
     expect(night.sky.sky).toBe('#03060f');
     expect(night.satelliteBrightness).toBeCloseTo(0.12);
     expect(night.cityLightsOpacity).toBeCloseTo(0.9);
+    expect(night.buildingLight).toBe('#3a4258'); // dark blue-grey 3D buildings at night
   });
 
   it('changes smoothly through twilight, with a warm horizon at sunset', () => {

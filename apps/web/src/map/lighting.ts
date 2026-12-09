@@ -12,6 +12,8 @@ export interface Lighting {
   cityLightsOpacity: number;
   sunIntensity: number;
   ambientIntensity: number;
+  /** MapLibre light colour for 3D buildings: they sit above the night shade, so it darkens them. */
+  buildingLight: string;
 }
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -50,5 +52,6 @@ export function lightingFor(sunAltitudeDeg: number): Lighting {
     cityLightsOpacity: 0.9 * (1 - smoothstep(-6, 2, sunAltitudeDeg)),
     sunIntensity: 0.15 + 2.5 * day,
     ambientIntensity: 0.35 + 1.85 * day,
+    buildingLight: mix('#3a4258', '#ffffff', day),
   };
 }

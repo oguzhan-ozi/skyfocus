@@ -6,7 +6,8 @@ import {
   type FlightPlan,
   type FlightSample,
 } from '@skyfocus/flight-core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   holdElapsedSec,
   isPaused,
@@ -259,15 +260,27 @@ export default function FlightView(props: Props) {
     onClockChange(isPaused(c, now) ? resume(c, now, plan.blockTimeSec) : pause(c, now));
   }, [onClockChange, plan.blockTimeSec]);
 
-  // Minimal UI (spec §6.1-7): controls fade after 3 s without input; H hides everything.
+  // Minimal UI (spec §6.1-7): controls fade after 3 s without input, but not from under a resting
+  // mouse (its next click would go to the map); H hides everything.
   const [idle, setIdle] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [help, setHelp] = useState(false);
+  const mouseOnControls = useRef(false);
   useEffect(() => {
-    let timer = setTimeout(() => setIdle(true), IDLE_MS);
+    let faded = false;
+    const fadeOut = () => {
+      if (mouseOnControls.current) return;
+      faded = true;
+      setIdle(true);
+    };
+    let timer = setTimeout(fadeOut, IDLE_MS);
     const wake = () => {
-      setIdle(false);
       clearTimeout(timer);
-      timer = setTimeout(() => setIdle(true), IDLE_MS);
+      timer = setTimeout(fadeOut, IDLE_MS);
+      if (!faded) return;
+      faded = false;
+      // Now, not on React's schedule: a click right after this move must land on the controls.
+      flushSync(() => setIdle(false));
     };
     const events = ['pointermove', 'pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
     for (const ev of events) window.addEventListener(ev, wake, { passive: true });
@@ -298,6 +311,10 @@ export default function FlightView(props: Props) {
         return;
       }
       if (e.repeat) return;
+      if (e.key === '?' || (e.key === 'Escape' && help)) {
+        setHelp((h) => !h);
+        return;
+      }
       if (e.code === 'Space' && !(e.target as HTMLElement).closest('button')) {
         e.preventDefault();
         togglePause();
@@ -316,7 +333,7 @@ export default function FlightView(props: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePause, toggleImagery, nextCamera, toggleSound]);
+  }, [togglePause, toggleImagery, nextCamera, toggleSound, help]);
 
   const liveRoute = live?.tracker.route;
   const progress = useMemo(
@@ -468,6 +485,33 @@ export default function FlightView(props: Props) {
           </div>
         </div>
       </div>
+      {help && (
+        <div
+          role="dialog"
+          aria-label={d.flight.shortcuts}
+          className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded bg-black/85 p-5 font-mono text-sm shadow-xl ring-1 ring-white/15"
+        >
+          <h2 className="mb-3 text-[var(--sf-amber)]">{d.flight.shortcuts}</h2>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
+            {d.flight.keys.map(([key, what]) => (
+              <Fragment key={key}>
+                <dt className="text-right">
+                  <kbd>{key}</kbd>
+                </dt>
+                <dd className="opacity-85">{what}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => setHelp(false)}
+            className="mt-4 w-full rounded bg-white/10 px-3 py-1.5 hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          >
+            {d.flight.close}
+          </button>
+        </div>
+      )}
       {noMap && (
         <p className="absolute inset-x-0 top-1/2 text-center font-mono text-sm opacity-70">
           {d.flight.noMap}
@@ -509,6 +553,8 @@ export default function FlightView(props: Props) {
       )}
       <div
         className={`absolute right-4 bottom-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] flex flex-wrap justify-end gap-2 font-mono text-sm ${fade(idle || hidden)}`}
+        onPointerEnter={(e) => (mouseOnControls.current = e.pointerType === 'mouse')}
+        onPointerLeave={() => (mouseOnControls.current = false)}
       >
         <button
           type="button"
@@ -554,6 +600,17 @@ export default function FlightView(props: Props) {
         </button>
         <button
           type="button"
+          onClick={() => setHelp((h) => !h)}
+          aria-expanded={help}
+          aria-keyshortcuts="?"
+          aria-label={d.flight.shortcuts}
+          // Keyboards are rare on phones: the list only takes room from wider screens.
+          className="hidden rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none sm:block"
+        >
+          ?
+        </button>
+        <button
+          type="button"
           onClick={cancel}
           className="rounded bg-black/60 px-4 py-2 opacity-80 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
@@ -561,8 +618,9 @@ export default function FlightView(props: Props) {
         </button>
       </div>
       {debug && !live && (
+        // Above the controls row, which reaches this far left on narrow screens.
         <div
-          className={`absolute bottom-10 left-4 flex items-center gap-2 rounded bg-black/60 p-2 font-mono text-xs ${fade(hidden)}`}
+          className={`absolute bottom-36 left-4 flex items-center gap-2 rounded bg-black/60 p-2 font-mono text-xs ${fade(hidden)}`}
         >
           <span>×</span>
           {SPEEDS.map((m) => (

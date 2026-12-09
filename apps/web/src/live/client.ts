@@ -62,9 +62,15 @@ async function limited<T>(job: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Airline flights fly under an ICAO airline code + flight number (THY4KZ, BAW12). adsbdb has no route
+ * for registrations (TCJRA, N123AB): skipping them saves requests and a console 404 each.
+ */
+export const isAirlineCallsign = (cs: string) => /^[A-Z]{3}\d[A-Z0-9]{0,4}$/.test(cs);
+
 export function routeFor(callsign: string): Promise<Route | null> {
   const cs = callsign.trim().toUpperCase();
-  if (!/^[A-Z0-9]{3,8}$/.test(cs)) return Promise.resolve(null);
+  if (!isAirlineCallsign(cs)) return Promise.resolve(null);
   let r = routes.get(cs);
   if (!r) {
     r = limited(async () => {

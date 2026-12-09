@@ -12,12 +12,14 @@
   "scripts": {
     "dev": "vite apps/web",
     "build": "vite build apps/web",
+    "analyze": "vite build apps/web --mode analyze",
     "preview": "vite preview apps/web",
     "typecheck": "tsc -p packages/flight-core --noEmit && tsc -p apps/web --noEmit && tsc -p data/scripts --noEmit && tsc -p netlify --noEmit",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test -c apps/web",
+    "perf": "npm run build && playwright test -c apps/web/playwright.perf.config.ts",
     "prepare": "husky || true",
     "data:build": "node data/scripts/build-airports.ts"
   },
