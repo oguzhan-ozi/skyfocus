@@ -282,7 +282,8 @@ function Data({ entries, onChanged }: { entries: LogEntry[]; onChanged: () => vo
             ref={input}
             type="file"
             accept="application/json,.json"
-            className="mt-1 block text-sm"
+            // Tailwind's reset strips the native button: give it the look of the buttons around it.
+            className="mt-1 block text-sm file:mr-3 file:rounded file:border file:border-white/20 file:px-4 file:py-2 file:font-mono file:text-sm hover:file:bg-white/10"
             onChange={(e) => void pick(e.target.files?.[0])}
           />
         </label>
