@@ -44,6 +44,7 @@ import { lightingFor, type Lighting } from './lighting';
 import { createNavLights } from './navLights';
 import { buildPlane, loadPlaneModel, modelLengthM, releaseModel } from './planeModel';
 import { splitRoute, type RouteLine } from './route';
+import { keepTiles } from './keepTiles';
 import { registerTerrainProtocol, TERRAIN_TILES } from './terrain';
 
 setWorkerUrl(workerUrl);
@@ -328,12 +329,10 @@ export function createFlightMap(
     centerClampedToGround: false,
     interactive: false,
     locale: mapLocale(),
-    // Responsive attribution (an (i) button under 640 px), and compact on a phone on its side too:
-    // there the full text wraps to three lines under the controls. Desktop windows keep it full.
+    // Always the (i) button: the credits show at take-off, fold after 8 s (foldCreditsLater) and
+    // stay one tap away. The licences (OSM ODbL, CC BY) need them reachable, not always on screen (D27).
     attributionControl: {
-      ...(window.matchMedia('(max-height: 500px) and (pointer: coarse)').matches
-        ? { compact: true }
-        : {}),
+      compact: true,
       customAttribution: [
         TERRAIN_ATTRIBUTION,
         SATELLITE_ATTRIBUTION,
@@ -361,7 +360,7 @@ export function createFlightMap(
         },
         satellite: {
           type: 'raster',
-          tiles: [SATELLITE_TILES],
+          tiles: [keepTiles(SATELLITE_TILES)],
           tileSize: 256,
           maxzoom: 14,
         },

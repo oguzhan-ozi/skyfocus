@@ -101,7 +101,6 @@ export function LiveSession({
         title={`${origin.iata} → ${dest.iata} · ${initial.live.callsign}`}
         clock={initial.clock}
         debug={debug}
-        fpsCap={30}
         onClockChange={() => undefined}
         onArrive={arrive}
         onCancel={onCancel}

@@ -91,10 +91,11 @@ const pwa = VitePWA({
           cacheableResponse: { statuses: [200] },
         },
       },
-      tileCache(/^https:\/\/tiles\.openfreemap\.org\//, 'map-vector', 1500),
-      tileCache(/^https:\/\/tiles\.maps\.eox\.at\//, 'map-satellite', 1500),
-      tileCache(/^https:\/\/s3\.amazonaws\.com\/elevation-tiles-prod\//, 'map-terrain', 400),
-      tileCache(/^https:\/\/gibs\.earthdata\.nasa\.gov\//, 'map-night', 400),
+      // One orbit at cruise sees ~1,000 tiles: caps sized for a few routes, ~0.5 GB at most (D27).
+      tileCache(/^https:\/\/tiles\.openfreemap\.org\//, 'map-vector', 4000),
+      tileCache(/^https:\/\/tiles\.maps\.eox\.at\//, 'map-satellite', 6000),
+      tileCache(/^https:\/\/s3\.amazonaws\.com\/elevation-tiles-prod\//, 'map-terrain', 2000),
+      tileCache(/^https:\/\/gibs\.earthdata\.nasa\.gov\//, 'map-night', 1000),
     ],
   },
 });

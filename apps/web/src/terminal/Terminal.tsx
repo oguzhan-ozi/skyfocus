@@ -5,6 +5,7 @@ import { getLang, setLang, useT, type Lang } from '../i18n';
 import { focusToday, streak, type LogEntry } from '../logbook/entry';
 import { listFlights } from '../session/db';
 import { AirportField } from './AirportField';
+import { ClearMapCache } from './ClearMapCache';
 
 const Scenery = lazy(() => import('./Scenery'));
 
@@ -142,6 +143,7 @@ export function Terminal({ home, onHomeChange, onPlanned, onLive, onLogbook }: P
         >
           {d.terminal.logbook}
         </button>
+        <ClearMapCache />
         {log.length > 0 && (
           <p className="font-mono text-sm opacity-75">
             {d.terminal.today(today ? formatDuration(today) : null, streak(log, now).current)}

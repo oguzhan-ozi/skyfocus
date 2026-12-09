@@ -25,9 +25,12 @@ export function registerTerrainProtocol(): void {
   registered = true;
   addProtocol('terrarium-land', async (params, abort) => {
     const path = params.url.replace('terrarium-land://', '');
-    const res = await fetch(`${SOURCE}/${path}.png`, { signal: abort.signal });
+    // Not aborted with the tile: the download still lands in the browser cache for later (D27).
+    const res = await fetch(`${SOURCE}/${path}.png`);
     if (!res.ok) throw new Error(`terrain ${path}: HTTP ${res.status}`);
-    const bmp = await createImageBitmap(await res.blob());
+    const blob = await res.blob();
+    if (abort.signal.aborted) throw new DOMException('aborted', 'AbortError');
+    const bmp = await createImageBitmap(blob);
     const canvas = new OffscreenCanvas(bmp.width, bmp.height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('2d canvas unavailable');

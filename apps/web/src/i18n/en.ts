@@ -56,6 +56,9 @@ export const en: typeof tr = {
     needsInternet: 'Needs internet.',
     offline: 'You are offline: live flights need internet.',
     logbook: '📖 Logbook · Passport',
+    clearCache: 'Clear map cache',
+    cacheCleared: (mb: number) =>
+      `Map cache cleared${mb > 0 ? ` · ${mb} MB freed` : ''}. Your flights and logbook are kept.`,
     today: (dur: string | null, days: number) =>
       `${dur ? `Today: ${dur} of focus` : 'No focus yet today'}${days > 1 ? ` · ${days}-day streak` : ''}`,
   },

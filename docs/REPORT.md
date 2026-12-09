@@ -14,7 +14,7 @@ Sürüm 0.12.0 · ölçüm tarihi 2026-12-09. Ölçümler `npm run perf` ile tek
 | Tekrar açılış ağsız (service worker)                                                | D18                    | hazır 0,37 sn, 0 KB ağ                               | ✅    |
 | Uçuş ekranı ≥ 30 fps (uygulamanın varsayılan sınırı), laptop iGPU                   | PLAN M1/M12            | ortalama 46–61 (masaüstü), 58–91 (telefon öykünmesi) | ✅    |
 | Uzun uçuşta heap büyümesi < 20 MB                                                   | M12                    | 17,9 → 20,3 MB (160 sn, ×200)                        | ✅    |
-| 6 uçuş arka arkaya: heap < 15 MB büyür, düğüm ve dinleyici sabit, WebGL uyarısı yok | M12, D23               | +1,9 MB; 845 düğüm, 217 dinleyici sabit; uyarı yok   | ✅    |
+| 6 uçuş arka arkaya: heap < 15 MB büyür, düğüm ve dinleyici sabit, WebGL uyarısı yok | M12, D23               | +2,0 MB; 850 düğüm, 217 dinleyici sabit; uyarı yok   | ✅    |
 | Telefon FPS'i                                                                       | PLAN, risk 4           | ölçülmedi (aşağıdaki tablo)                          | ⏳    |
 
 ## Ortam
@@ -75,8 +75,8 @@ DOM düğümü 146'da sabit kaldı. Konsolda WebGL uyarısı yok. Düzeltmeden �
 
 | Uçuş       | 1    | 2    | 3    | 4    | 5    | 6    |
 | ---------- | ---- | ---- | ---- | ---- | ---- | ---- |
-| Heap (MB)  | 14,4 | 15,0 | 15,7 | 16,0 | 16,1 | 16,3 |
-| DOM düğümü | 845  | 845  | 845  | 845  | 845  | 845  |
+| Heap (MB)  | 14,4 | 15,1 | 15,8 | 16,1 | 16,3 | 16,4 |
+| DOM düğümü | 850  | 850  | 850  | 850  | 850  | 850  |
 | Dinleyici  | 217  | 217  | 217  | 217  | 217  | 217  |
 
 Heap artışı her uçuşta azalıyor (önbellekler doluyor). Biten uçuşlardan geriye bir şey birikmiyor: DOM düğümü ve dinleyici sayısı sabit, test bunu her koşuda denetler. İlk ölçümde uçuş başına 2 düğüm ve 1 dinleyici kalıyordu (846 → 856, 217 → 222; D23).

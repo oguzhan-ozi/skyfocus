@@ -62,6 +62,7 @@ export function FlightSession({
     (clock: FlightClock) => update({ ...flight, clock }),
     [flight, update],
   );
+  const debugFps = debug && Number(new URLSearchParams(location.search).get('fps'));
 
   return (
     <Suspense fallback={<p className="p-6 font-mono">{t().common.loadingMap}</p>}>
@@ -70,7 +71,7 @@ export function FlightSession({
         title={`${flight.origin} → ${flight.dest}`}
         clock={flight.clock}
         debug={debug}
-        fpsCap={debug ? Number(new URLSearchParams(location.search).get('fps')) || 30 : 30}
+        {...(debugFps ? { fpsCap: debugFps } : {})}
         onClockChange={onClockChange}
         onArrive={arrive}
         onCancel={onCancel}

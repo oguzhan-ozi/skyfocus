@@ -40,7 +40,8 @@ interface Props {
   title: string;
   clock: FlightClock;
   debug: boolean;
-  fpsCap: number;
+  /** Frame cap. Default: 60 with a mouse (smooth orbit), 30 on touch devices (battery, heat). */
+  fpsCap?: number;
   onClockChange: (c: FlightClock) => void;
   onArrive: () => void;
   onCancel: () => void;
@@ -77,7 +78,7 @@ export default function FlightView(props: Props) {
     title,
     clock,
     debug,
-    fpsCap,
+    fpsCap = window.matchMedia('(pointer: fine)').matches ? 60 : 30,
     onClockChange,
     onArrive,
     onCancel,
@@ -613,7 +614,7 @@ export default function FlightView(props: Props) {
         <button
           type="button"
           onClick={cancel}
-          className="rounded bg-black/60 px-4 py-2 opacity-80 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
           {d.flight.end}
         </button>

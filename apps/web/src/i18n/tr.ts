@@ -55,6 +55,9 @@ export const tr = {
     needsInternet: 'İnternet gerekir.',
     offline: 'Çevrimdışısın: canlı uçuşlar için internet gerekir.',
     logbook: '📖 Seyir defteri · Pasaport',
+    clearCache: 'Harita önbelleğini temizle',
+    cacheCleared: (mb: number) =>
+      `Harita önbelleği temizlendi${mb > 0 ? ` · ${mb} MB boşaldı` : ''}. Uçuşların ve seyir defterin duruyor.`,
     today: (dur: string | null, days: number) =>
       `${dur ? `Bugün ${dur} odak` : 'Bugün henüz odak yok'}${days > 1 ? ` · ${days} günlük seri` : ''}`,
   },
