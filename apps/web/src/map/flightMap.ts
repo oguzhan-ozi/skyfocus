@@ -66,6 +66,50 @@ const MODEL_ATTRIBUTION =
 
 export type Imagery = 'map' | 'satellite';
 
+/**
+ * Relief shading over the imagery, lit from the real sun (D28). Terrain is flat above 11,000 ft, so
+ * without it mountains vanish at cruise. Its own low-zoom DEM source: shading is low-frequency, and
+ * sharing the terrain source would make MapLibre load it at two tile sizes.
+ */
+const hillshadeLayer: LayerSpecification = {
+  id: 'hillshade',
+  type: 'hillshade',
+  source: 'hillshade-dem',
+  paint: {
+    'hillshade-exaggeration': 0.5,
+    'hillshade-shadow-color': '#1a2230',
+    'hillshade-highlight-color': 'rgba(255,246,224,0.6)',
+    'hillshade-accent-color': 'rgba(0,0,0,0)',
+    'hillshade-illumination-anchor': 'map',
+  },
+};
+
+/** Sky above, sunlit ground below: reflections for the aircraft's metal (D28). */
+function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const geo = new THREE.SphereGeometry(1, 32, 16);
+  const ground = new THREE.Color(0x6b6552);
+  const horizon = new THREE.Color(0xcfe3ff);
+  const zenith = new THREE.Color(0x2a5ea8);
+  const c = new THREE.Color();
+  const pos = geo.getAttribute('position');
+  const colors: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y < 0) c.copy(horizon).lerp(ground, Math.min(1, -y * 4));
+    else c.copy(horizon).lerp(zenith, Math.sqrt(y));
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+  const env = new THREE.Scene().add(new THREE.Mesh(geo, mat));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const tex = pmrem.fromScene(env).texture;
+  pmrem.dispose();
+  geo.dispose();
+  mat.dispose();
+  return tex;
+}
+
 const satelliteLayer: LayerSpecification = {
   id: 'satellite',
   type: 'raster',
@@ -201,6 +245,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
   const model = new THREE.Matrix4();
   const tmp = new THREE.Matrix4();
   const scale = new THREE.Vector3();
+  let environment: THREE.Texture | null = null;
 
   return {
     id: PLANE_LAYER,
@@ -215,6 +260,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       releaseModel(airframe);
       clouds.dispose();
       lights.dispose();
+      environment?.dispose();
       renderer?.dispose();
       renderer = null;
     },
@@ -248,6 +294,9 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       const toPlaneM = w3 / Math.hypot(w0, w1, w2);
       const pulled = pullNearPlane(m.elements, Math.max(0.3, 0.1 * toPlaneM));
       renderer.resetState();
+      // Built on the first frame, not in onAdd: MapLibre resets its GL state around render() only.
+      environment ??= scene.environment = skyEnvironment(renderer);
+      scene.environmentIntensity = 0.05 + 0.3 * st.light.day;
       // Our depths no longer match the map's. The near plane moves only when all of the map lies
       // beyond the aircraft (and the wing, from the window seat), so draw over it.
       if (pulled) renderer.clearDepth();
@@ -358,6 +407,13 @@ export function createFlightMap(
           tileSize: 256,
           maxzoom: 15,
         },
+        'hillshade-dem': {
+          type: 'raster-dem',
+          tiles: [TERRAIN_TILES],
+          encoding: 'terrarium',
+          tileSize: 256,
+          maxzoom: 11,
+        },
         satellite: {
           type: 'raster',
           tiles: [keepTiles(SATELLITE_TILES)],
@@ -391,7 +447,7 @@ export function createFlightMap(
           .filter(keepLayer)
           .flatMap((l) =>
             l.id === SATELLITE_BEFORE
-              ? [satelliteLayer, l]
+              ? [satelliteLayer, hillshadeLayer, l]
               : l.id === NIGHT_BEFORE
                 ? [...nightLayers, l]
                 : [l],
@@ -592,6 +648,12 @@ export function createFlightMap(
         state.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
         paint('satellite', 'raster-brightness-max', q(L.satelliteBrightness));
         paint('night-shade', 'fill-opacity', q(L.shadeOpacity));
+        paint('hillshade', 'hillshade-exaggeration', q(0.5 * L.day));
+        paint(
+          'hillshade',
+          'hillshade-illumination-direction',
+          (Math.round(sp.azimuthDeg / 5) * 5) % 360,
+        );
         if (paintCache.get('light') !== L.buildingLight) {
           paintCache.set('light', L.buildingLight);
           map.setLight({ color: L.buildingLight });

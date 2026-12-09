@@ -12,7 +12,7 @@ Sürüm 0.12.0 · ölçüm tarihi 2026-12-09. Ölçümler `npm run perf` ile tek
 | `airports.min.json` < 1,5 MB                                                        | D9                     | 914 KB (353 KB gzip)                                 | ✅    |
 | İlk açılış LCP ≤ 2,5 sn (yavaş 4G, 4× yavaş CPU, telefon ekranı)                    | Core Web Vitals        | 1,47 sn                                              | ✅    |
 | Tekrar açılış ağsız (service worker)                                                | D18                    | hazır 0,37 sn, 0 KB ağ                               | ✅    |
-| Uçuş ekranı ≥ 30 fps (uygulamanın varsayılan sınırı), laptop iGPU                   | PLAN M1/M12            | ortalama 46–61 (masaüstü), 58–91 (telefon öykünmesi) | ✅    |
+| Uçuş ekranı ≥ 30 fps (uygulamanın varsayılan sınırı), laptop iGPU                   | PLAN M1/M12            | ortalama 37–54 (masaüstü), 53–85 (telefon öykünmesi) | ✅    |
 | Uzun uçuşta heap büyümesi < 20 MB                                                   | M12                    | 17,9 → 20,3 MB (160 sn, ×200)                        | ✅    |
 | 6 uçuş arka arkaya: heap < 15 MB büyür, düğüm ve dinleyici sabit, WebGL uyarısı yok | M12, D23               | +2,0 MB; 850 düğüm, 217 dinleyici sabit; uyarı yok   | ✅    |
 | Telefon FPS'i                                                                       | PLAN, risk 4           | ölçülmedi (aşağıdaki tablo)                          | ⏳    |
@@ -44,20 +44,21 @@ Ortalama / en düşük (1 sn'lik örnekler). Önceki sütun, kamera düzeltmesin
 
 | Sahne              | Kamera    | Masaüstü 1280×720 | önce    | Telefon öykünmesi | önce    |
 | ------------------ | --------- | ----------------- | ------- | ----------------- | ------- |
-| Apron (AYT, taksi) | takip     | 46 / 44           | 44 / 40 | 58 / 53           | 52 / 49 |
-| Seyir (FL360)      | takip     | 57 / 49           | 38 / 34 | 77 / 73           | 53 / 42 |
-| Seyir              | pencere   | 61 / 58           | 38 / 32 | 91 / 81           | 65 / 58 |
-| Seyir              | kokpit    | 46 / 39           | 49 / 47 | 64 / 61           | 73 / 66 |
-| Seyir              | sinematik | 47 / 21           | donma   | 64 / 37           | donma   |
-| Seyir              | harita    | 54 / 48           | —       | 65 / 61           | —       |
-| Yaklaşma (IST)     | takip     | 49 / 36           | —       | 79 / 70           | —       |
+| Apron (AYT, taksi) | takip     | 43 / 41           | 44 / 40 | 53 / 50           | 52 / 49 |
+| Seyir (FL360)      | takip     | 49 / 37           | 38 / 34 | 69 / 64           | 53 / 42 |
+| Seyir              | pencere   | 54 / 48           | 38 / 32 | 85 / 75           | 65 / 58 |
+| Seyir              | kokpit    | 42 / 40           | 49 / 47 | 56 / 52           | 73 / 66 |
+| Seyir              | sinematik | 37 / 19           | donma   | 63 / 35           | donma   |
+| Seyir              | harita    | 48 / 46           | —       | 57 / 55           | —       |
+| Yaklaşma (IST)     | takip     | 47 / 33           | —       | 74 / 68           | —       |
 
+- D28 (rölyef gölgesi + uçağa gökyüzü yansıması) sonrası yeniden ölçüldü; tablo güncel değerler. Bedeli seyirde %10–15 (takip 57 → 49, telefon öykünmesi 77 → 69); her sahne 30 fps sınırının üstünde kalıyor.
 - Seyirde takip ve pencere kamerası düzeltmeden sonra %40–60 hızlandı: harita artık uçağın altındaki hayali bir düzlem için gereksiz ayrıntılı karo yüklemiyor.
 - Kokpitte biraz düştü. Aynı düzeltme kokpitten görünen ufka doğru, eskiden eksik kalan karoları yüklüyor.
 - Sinematikte en düşük değer (21) tek bir saniyelik örnek; çekim değişirken yeni karolar yüklenir. Sinematik önceden ~24. saniyede sekmeyi donduruyordu.
 - Telefon öykünmesi masaüstünden hızlı görünüyor, oysa daha çok piksel çiziyor (piksel oranı 2'de sınırlı: 1,5 MP, masaüstünde 0,9 MP). Fark dikey ekrandan geliyor: yatay görüş açısı dar olduğu için daha az karo ve bina çiziliyor. Gerçek telefonun GPU'su bu laptopunkinden yavaştır; asıl telefon değeri aşağıdaki tabloya yazılacak.
 
-Uygulama varsayılan olarak 30 fps ile sınırlıdır (pil ve ısı için). Tablo sınırsız hızı gösteriyor, yani 30'un üstündeki her değer o sahnede pay kaldığını gösterir.
+Uygulama dokunmatik cihazlarda 30, fareli cihazlarda 60 fps ile sınırlıdır (D27). Tablo sınırsız hızı gösteriyor, yani 30'un üstündeki her değer o sahnede pay kaldığını gösterir.
 
 ## Bellek
 
