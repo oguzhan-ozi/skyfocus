@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handle, parseQuery, upstreamUrl } from './adsb';
+import { handle, parseQuery, upstreamUrl } from './functions/adsb';
 
 const q = (s: string) => parseQuery(new URLSearchParams(s));
 
