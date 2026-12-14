@@ -27,6 +27,7 @@ import { unlockAudio } from '../audio/cabin';
 import { useCabinSound } from '../audio/useCabinSound';
 import { locale, useT } from '../i18n';
 import { altitudeLabel, formatRemaining, localTime, seatbeltOn } from './labels';
+import { CabinWindow, CameraIcon, CockpitHud, SoundIcon } from './FlightOverlays';
 
 const SPEEDS = [1, 10, 50, 100, 200];
 /** Camera orbit limits, shared by mouse, touch and keyboard. */
@@ -97,13 +98,19 @@ export default function FlightView(props: Props) {
   const clockRef = useRef(clock);
   const cb = useRef({ onArrive, onClockChange });
   const offset = useRef<CameraOffset>({ bearingDeg: 0, pitchDeg: 0, zoomFactor: 1 });
-  const [hud, setHud] = useState<{ s: FlightSample; fps: number; status: LiveStatus | null }>(
-    () => ({
-      s: live ? live.tracker.sample(Date.now()) : sampleAt(plan, clock.anchorT),
-      fps: 0,
-      status: live ? live.tracker.status(Date.now()) : null,
-    }),
-  );
+  const [hud, setHud] = useState<{
+    s: FlightSample;
+    fps: number;
+    status: LiveStatus | null;
+    day: number;
+    dusk: number;
+  }>(() => ({
+    s: live ? live.tracker.sample(Date.now()) : sampleAt(plan, clock.anchorT),
+    fps: 0,
+    status: live ? live.tracker.status(Date.now()) : null,
+    day: 1,
+    dusk: 0,
+  }));
 
   const [noMap, setNoMap] = useState(false);
   const mapRef = useRef<FlightMap | null>(null);
@@ -240,7 +247,8 @@ export default function FlightView(props: Props) {
           );
           fpsWindow = { start: perfNow, renders: map.renders() };
         }
-        setHud({ s, fps, status });
+        const light = map?.lighting();
+        setHud({ s, fps, status, day: light?.day ?? 1, dusk: light?.dusk ?? 0 });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -382,7 +390,7 @@ export default function FlightView(props: Props) {
     o.zoomFactor = clampZoom(o.zoomFactor * Math.exp(e.deltaY * 0.0015));
   };
 
-  const { s, fps, status } = hud;
+  const { s, fps, status, day, dusk } = hud;
   // From the clock prop, not the frame loop: the button must react at once even on slow devices.
   const paused = clock.pausedAt !== null;
   const fade = (on: boolean) => `fade-ui ${on ? 'opacity-0 pointer-events-none' : 'opacity-100'}`;
@@ -414,30 +422,9 @@ export default function FlightView(props: Props) {
       >
         {/* MapLibre forces position: relative on its container, so it needs its own sized box. */}
         <div ref={containerRef} className="h-full w-full" />
-        {camera === 'window' && (
-          // Oval cabin window + vignette (spec §4.4); purely decorative, lets clicks through. Inside
-          // the map box at z 1 so MapLibre's attribution (z 2) stays visible above it.
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 z-[1]"
-            style={{
-              background:
-                'radial-gradient(ellipse 26% 40% at 50% 48%, transparent 92%, #d9dde3 94%, #c3c8cf 100%), radial-gradient(ellipse at center, transparent 55%, #0008 100%)',
-            }}
-          />
-        )}
+        {camera === 'window' && <CabinWindow day={day} dusk={dusk} />}
       </div>
-      {camera === 'cockpit' && (
-        <div
-          aria-hidden
-          className={`pointer-events-none absolute inset-x-0 bottom-24 mx-auto flex w-fit gap-6 rounded border border-emerald-400/40 bg-black/30 px-4 py-1 font-mono text-sm text-emerald-300 tabular-nums ${fade(hidden)}`}
-        >
-          <span>GS {Math.round(hud.s.gsKt)}</span>
-          <span>HDG {String(Math.round(hud.s.headingDeg) % 360).padStart(3, '0')}</span>
-          <span>ALT {Math.round(hud.s.altFt / 10) * 10}</span>
-          <span>VS {Math.round(hud.s.vsFpm / 100) * 100}</span>
-        </div>
-      )}
+      {camera === 'cockpit' && <CockpitHud sample={hud.s} hidden={hidden} />}
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 flex justify-between gap-4 p-4 pt-[max(1rem,env(safe-area-inset-top))] font-mono text-[var(--sf-ice)] [text-shadow:0_1px_3px_#000a] ${fade(hidden)}`}
       >
@@ -554,7 +541,7 @@ export default function FlightView(props: Props) {
         </p>
       )}
       <div
-        className={`absolute right-4 bottom-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] flex flex-wrap justify-end gap-2 font-mono text-sm ${fade(idle || hidden)}`}
+        className={`absolute right-4 bottom-[max(3.5rem,calc(env(safe-area-inset-bottom)+2.75rem))] flex flex-wrap justify-end gap-2 font-mono text-sm ${fade(idle || hidden)}`}
         onPointerEnter={(e) => (mouseOnControls.current = e.pointerType === 'mouse')}
         onPointerLeave={() => (mouseOnControls.current = false)}
       >
@@ -562,7 +549,7 @@ export default function FlightView(props: Props) {
           type="button"
           onClick={togglePause}
           aria-keyshortcuts="Space"
-          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          className="rounded bg-black/65 px-4 py-2 ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
           {live
             ? live.onBreak
@@ -577,16 +564,17 @@ export default function FlightView(props: Props) {
           onClick={nextCamera}
           aria-keyshortcuts="C"
           aria-label={d.flight.cameraMode(d.camera[camera])}
-          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          className="inline-flex items-center gap-1.5 rounded bg-black/65 px-4 py-2 ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
-          🎥 {d.camera[camera]}
+          <CameraIcon />
+          <span>{d.camera[camera]}</span>
         </button>
         <button
           type="button"
           onClick={toggleImagery}
           aria-pressed={imagery === 'satellite'}
           aria-keyshortcuts="V"
-          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          className="rounded bg-black/65 px-4 py-2 ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
           {imagery === 'satellite' ? d.flight.toMap : d.flight.toSatellite}
         </button>
@@ -596,9 +584,9 @@ export default function FlightView(props: Props) {
           aria-pressed={sound !== false}
           aria-keyshortcuts="M"
           aria-label={d.flight.sound}
-          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          className="inline-flex items-center justify-center rounded bg-black/65 px-3.5 py-2 ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
-          {sound === false ? '🔇' : '🔊'}
+          <SoundIcon muted={sound === false} />
         </button>
         <button
           type="button"
@@ -607,14 +595,14 @@ export default function FlightView(props: Props) {
           aria-keyshortcuts="?"
           aria-label={d.flight.shortcuts}
           // Keyboards are rare on phones: the list only takes room from wider screens.
-          className="hidden rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none sm:block"
+          className="hidden rounded bg-black/65 px-4 py-2 ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none sm:block"
         >
           ?
         </button>
         <button
           type="button"
           onClick={cancel}
-          className="rounded bg-black/60 px-4 py-2 hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
+          className="rounded bg-black/65 px-4 py-2 ring-1 ring-white/15 backdrop-blur-sm hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-[var(--sf-amber)] focus-visible:outline-none"
         >
           {d.flight.end}
         </button>
@@ -622,7 +610,7 @@ export default function FlightView(props: Props) {
       {debug && !live && (
         // Above the controls row, which reaches this far left on narrow screens.
         <div
-          className={`absolute bottom-36 left-4 flex items-center gap-2 rounded bg-black/60 p-2 font-mono text-xs ${fade(hidden)}`}
+          className={`absolute bottom-40 left-4 flex items-center gap-2 rounded bg-black/65 p-2 font-mono text-xs ring-1 ring-white/15 backdrop-blur-sm ${fade(hidden)}`}
         >
           <span>×</span>
           {SPEEDS.map((m) => (

@@ -11,5 +11,7 @@ test-results
 stats.html
 bun.lock
 
-# Local session notes (not for the repo)
+# Local session notes and tool state (not for the repo)
 claude_yapılanlar.md
+.claude/
+skills-lock.json

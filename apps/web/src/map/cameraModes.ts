@@ -38,7 +38,9 @@ const offset = (s: { lat: number; lon: number }, bearing: number, m: number) =>
 export function windowPose(s: FlightSample, altM: number, timeSec: number): Pose {
   const side = offset(s, s.headingDeg + 90, 1.7);
   const p = offset(side, s.headingDeg, -2);
-  const shake = 0.12 * Math.sin(timeSec * 23) + 0.08 * Math.sin(timeSec * 37);
+  // Subtle airframe vibration scaled by speed: still at the gate, gentle hum in flight.
+  const vib = Math.min(1, Math.max(0, s.gsKt) / 140);
+  const shake = vib * (0.12 * Math.sin(timeSec * 23) + 0.08 * Math.sin(timeSec * 37));
   return {
     lon: p.lon,
     lat: p.lat,

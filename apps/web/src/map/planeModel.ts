@@ -29,6 +29,20 @@ export function loadPlaneModel(
   if (!base) {
     base = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${file}`).then((g) => {
       g.scene.rotation.y = Math.PI / 2; // nose +X → −Z
+      // Calibrate PBR materials across all models: B737/B787 ship with metalness 0 (flat plastic),
+      // while A320 is 0.33. Raising floor metalness + anisotropy gives consistent painted-aluminium
+      // sky reflections and crisp livery/window lines at oblique angles.
+      g.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        for (const m of [o.material].flat()) {
+          if (m instanceof THREE.MeshStandardMaterial) {
+            m.metalness = Math.max(m.metalness, 0.2);
+            m.roughness = Math.min(Math.max(m.roughness, 0.2), 0.34);
+            m.envMapIntensity = 1;
+            if (m.map) m.map.anisotropy = 8;
+          }
+        }
+      });
       return g.scene;
     });
     cache.set(file, base);

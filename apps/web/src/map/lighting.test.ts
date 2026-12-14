@@ -10,6 +10,9 @@ describe('lightingFor', () => {
     expect(noon.cityLightsOpacity).toBe(0);
     expect(noon.buildingLight).toBe('#ffffff');
     expect(noon.cloudTint).toBe('#ffffff');
+    expect(noon.sunGlowOpacity).toBe(1);
+    expect(noon.starOpacity).toBe(0);
+    expect(noon.dusk).toBe(0);
     const night = lightingFor(-30);
     expect(night.day).toBe(0);
     expect(night.sky.sky).toBe('#03060f');
@@ -17,6 +20,14 @@ describe('lightingFor', () => {
     expect(night.cityLightsOpacity).toBeCloseTo(0.9);
     expect(night.buildingLight).toBe('#3a4258'); // dark blue-grey 3D buildings at night
     expect(night.cloudTint).toBe('#2a3142'); // clouds must not glow white over a dark map
+    expect(night.sunGlowOpacity).toBe(0);
+    expect(night.starOpacity).toBe(1);
+    expect(night.shadeColor).toBe('#000814');
+    // Sunset / golden hour warms the sunlight and ground shade
+    const dusk = lightingFor(-1);
+    expect(dusk.dusk).toBeCloseTo(1);
+    expect(dusk.sunGlowOpacity).toBeGreaterThan(0);
+    expect(dusk.shadeColor).not.toBe('#000814');
   });
 
   it('changes smoothly through twilight, with a warm horizon at sunset', () => {

@@ -31,13 +31,17 @@ export function registerTerrainProtocol(): void {
     const blob = await res.blob();
     if (abort.signal.aborted) throw new DOMException('aborted', 'AbortError');
     const bmp = await createImageBitmap(blob);
-    const canvas = new OffscreenCanvas(bmp.width, bmp.height);
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('2d canvas unavailable');
-    ctx.drawImage(bmp, 0, 0);
-    const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
-    clampBelowSeaLevel(img.data);
-    ctx.putImageData(img, 0, 0);
-    return { data: await createImageBitmap(canvas) };
+    try {
+      const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('2d canvas unavailable');
+      ctx.drawImage(bmp, 0, 0);
+      const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
+      clampBelowSeaLevel(img.data);
+      ctx.putImageData(img, 0, 0);
+      return { data: await createImageBitmap(canvas) };
+    } finally {
+      bmp.close();
+    }
   });
 }

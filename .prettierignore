@@ -5,3 +5,4 @@ bun.lock
 apps/web/public/data
 test-results
 playwright-report
+.claude

@@ -38,13 +38,31 @@ export function createSceneryMap(
     transformStyle: (_prev, next) => ({
       ...next,
       projection: { type: 'globe' },
+      sky: {
+        'sky-color': '#060c1a',
+        'horizon-color': mode === 'globe' ? '#2c67b8' : '#1b355e',
+        'fog-color': '#0b162a',
+        'sky-horizon-blend': 0.55,
+        'horizon-fog-blend': 0.65,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 0.85, 9, 0.25],
+      },
       sources: {
         ...next.sources,
         here: { type: 'geojson', data: { type: 'Point', coordinates: [at.lon, at.lat] } },
       },
       layers: [
         ...next.layers.filter(keepLayer),
-
+        {
+          id: 'here-glow',
+          type: 'circle',
+          source: 'here',
+          paint: {
+            'circle-radius': mode === 'globe' ? 16 : 0,
+            'circle-color': '#ffb547',
+            'circle-opacity': 0.32,
+            'circle-blur': 0.8,
+          },
+        },
         {
           id: 'here',
           type: 'circle',

@@ -45,22 +45,28 @@ import { lightingFor, type Lighting } from './lighting';
 import { createNavLights } from './navLights';
 import { buildPlane, loadPlaneModel, modelLengthM, releaseModel } from './planeModel';
 import { splitRoute, type RouteLine } from './route';
+import { createGroundShadow, createSkyBackdrop } from './skyEffects';
 import { keepTiles } from './keepTiles';
+import { NIGHT_LIGHTS_TILES, registerNightLightsProtocol } from './nightLights';
 import { registerTerrainProtocol, TERRAIN_TILES } from './terrain';
 
 setWorkerUrl(workerUrl);
 registerTerrainProtocol();
+registerNightLightsProtocol();
 
-/** EOxCloudless (Sentinel-2, 10 m/px; native up to z14, overzoomed beyond). CC BY-NC-SA 4.0, see DATA_SOURCES. */
-const SATELLITE_TILES =
-  'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
-const SATELLITE_ATTRIBUTION =
-  '<a href="https://cloudless.eox.at">EOxCloudless 2024</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)';
 /**
- * The imagery goes above the vector land/water fills and below runways, roads and labels. Near the
- * ground 10 m imagery is blurry, so it fades to let the sharp vector apron show through.
+ * Esri World Imagery (Maxar / Airbus / Earthstar Geographics; sub-metre 0.3–1 m/px up to z18).
+ * Keyless public basemap for personal/non-commercial use; see DATA_SOURCES.md.
  */
-const SATELLITE_BEFORE = 'aeroway_runway';
+const SATELLITE_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const SATELLITE_ATTRIBUTION =
+  'Imagery: <a href="https://www.esri.com">Esri</a>, Maxar, Earthstar Geographics, and the GIS User Community';
+/**
+ * High-resolution imagery sits above daytime vector fills/roads/2D buildings so real aerial
+ * runways, highways and landscapes render cleanly, and below 3D buildings, labels and night lights.
+ */
+const SATELLITE_BEFORE = 'building-3d';
 
 const MODEL_ATTRIBUTION =
   'Aircraft: <a href="https://github.com/amvlab/aircraft-models">amvlab</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)';
@@ -85,12 +91,17 @@ const hillshadeLayer: LayerSpecification = {
   },
 };
 
-/** Sky above, sunlit ground below: reflections for the aircraft's metal (D28). */
-function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+/** Sky above, lit ground below: reflections for the aircraft's metal, tinted by time of day (D28). */
+function skyEnvironment(
+  renderer: THREE.WebGLRenderer,
+  zenithHex: string,
+  horizonHex: string,
+  groundHex: string,
+): THREE.Texture {
   const geo = new THREE.SphereGeometry(1, 32, 16);
-  const ground = new THREE.Color(0x6b6552);
-  const horizon = new THREE.Color(0xcfe3ff);
-  const zenith = new THREE.Color(0x2a5ea8);
+  const ground = new THREE.Color(groundHex);
+  const horizon = new THREE.Color(horizonHex);
+  const zenith = new THREE.Color(zenithHex);
   const c = new THREE.Color();
   const pos = geo.getAttribute('position');
   const colors: number[] = [];
@@ -112,16 +123,21 @@ function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
 }
 
 /**
- * Low-resolution imagery under the sharp layer (D32). One z7 tile covers ~300 km, so a handful
- * cover every direction from cruise and arrive at take-off. Turning the camera then shows blurred
- * imagery while the sharp tiles load, never the light vector map underneath.
+ * Low-resolution Esri imagery under the sharp z18 layer (D32). One z8 tile covers ~150 km and has
+ * 100% global coverage including open oceans: turning the camera never flashes the vector map, and
+ * open-ocean z14+ placeholders transparently fall through to seamless ocean bathymetry.
  */
-const SATELLITE_BASE_MAXZOOM = 7;
+const SATELLITE_BASE_MAXZOOM = 8;
 const satelliteBaseLayer: LayerSpecification = {
   id: 'satellite-base',
   type: 'raster',
   source: 'satellite-base',
-  paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-opacity': 0 },
+  paint: {
+    'raster-fade-duration': 0,
+    'raster-saturation': 0.14,
+    'raster-contrast': 0.06,
+    'raster-opacity': 1,
+  },
 };
 
 const satelliteLayer: LayerSpecification = {
@@ -129,19 +145,33 @@ const satelliteLayer: LayerSpecification = {
   type: 'raster',
   source: 'satellite',
   paint: {
-    'raster-fade-duration': 200,
-    'raster-saturation': 0.1,
+    'raster-fade-duration': 180,
+    'raster-saturation': 0.14,
+    'raster-contrast': 0.06,
+    'raster-opacity': 1,
   },
 };
-/** NASA GIBS VIIRS Black Marble (city lights), public domain, native z8. Shown at night only. */
-const CITY_LIGHTS_TILES =
-  'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png';
 const NIGHT_ATTRIBUTION = 'Night lights: NASA Earth Observatory / GIBS (VIIRS Black Marble)';
 /**
- * Night = translucent black over imagery, fills, roads and 2D buildings (gates often sit inside the
- * terminal footprint), under 3D buildings and labels; then city lights on top.
+ * Multi-altitude realistic nighttime illumination stacked above the imagery and below 3D buildings:
+ * - `night-shade`: darkens daytime imagery to moonlit earth (warm plum at dusk → deep navy at night)
+ * - `night-lights`: NASA VIIRS Black Marble processed into transparent warm sodium-amber blooms (cruise)
+ * - `night-urban-bloom` + glowing highways/streets: sparkling warm city grids during descent & approach
+ * - `night-apron-glow`, blue `night-taxiway-*`, bright white `night-runway-*`: lit airports at night
  */
-const NIGHT_BEFORE = 'building-3d';
+const NIGHT_VECTOR_IDS = [
+  'night-urban-bloom',
+  'night-street-glow',
+  'night-street-core',
+  'night-highway-glow',
+  'night-highway-core',
+  'night-apron-glow',
+  'night-taxiway-glow',
+  'night-taxiway-core',
+  'night-runway-glow',
+  'night-runway-centerline',
+] as const;
+
 const nightLayers: LayerSpecification[] = [
   {
     id: 'night-shade',
@@ -154,6 +184,133 @@ const nightLayers: LayerSpecification[] = [
     type: 'raster',
     source: 'night-lights',
     paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 },
+  },
+  {
+    id: 'night-urban-bloom',
+    type: 'fill',
+    source: 'openmaptiles',
+    'source-layer': 'landuse',
+    filter: ['==', ['get', 'class'], 'residential'],
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': '#ff8e2b', 'fill-opacity': 0 },
+  },
+  {
+    id: 'night-street-glow',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    filter: ['match', ['get', 'class'], ['secondary', 'tertiary', 'minor'], true, false],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#ff9430',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4.5, 17, 9],
+      'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 15, 4],
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-street-core',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    filter: ['match', ['get', 'class'], ['secondary', 'tertiary', 'minor'], true, false],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#ffdfa0',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.45, 15, 1.2, 17, 2.1],
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-highway-glow',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], true, false],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#ff7b1c',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3.2, 11, 7, 15, 12, 18, 17],
+      'line-blur': ['interpolate', ['linear'], ['zoom'], 6, 2.5, 12, 5.5, 16, 7.5],
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-highway-core',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], true, false],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#ffebb8',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 11, 1.8, 15, 2.8, 18, 3.8],
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-apron-glow',
+    type: 'fill',
+    source: 'openmaptiles',
+    'source-layer': 'aeroway',
+    filter: ['match', ['geometry-type'], ['MultiPolygon', 'Polygon'], true, false],
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': '#ffd99e', 'fill-opacity': 0 },
+  },
+  {
+    id: 'night-taxiway-glow',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'aeroway',
+    filter: ['==', ['get', 'class'], 'taxiway'],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#38bdf8',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 8, 18, 13],
+      'line-blur': 3.5,
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-taxiway-core',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'aeroway',
+    filter: ['==', ['get', 'class'], 'taxiway'],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#bae6fd',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 2.2, 18, 3.2],
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-runway-glow',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'aeroway',
+    filter: ['==', ['get', 'class'], 'runway'],
+    layout: { visibility: 'none', 'line-cap': 'butt' },
+    paint: {
+      'line-color': '#fff6db',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 14, 16, 17, 30],
+      'line-blur': 7,
+      'line-opacity': 0,
+    },
+  },
+  {
+    id: 'night-runway-centerline',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'aeroway',
+    filter: ['==', ['get', 'class'], 'runway'],
+    layout: { visibility: 'none' },
+    paint: {
+      'line-color': '#ffffff',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 14, 3.2, 17, 5],
+      'line-dasharray': [2.2, 2.2],
+      'line-opacity': 0,
+    },
   },
 ];
 const WORLD = {
@@ -171,8 +328,10 @@ const WORLD = {
 /** Seyir (§4.2): above these heights (AGL) 3D buildings and POI labels fade out. */
 const BUILDINGS_FADE_FT: [number, number] = [1500, 4000];
 const POI_FADE_FT: [number, number] = [3000, 8000];
-/** Black Marble pixels are ~600 m: near the ground one lit pixel would cover the screen. */
-const CITY_LIGHTS_FADE_FT: [number, number] = [6000, 2000];
+/** Black Marble (~600 m/px) handles cruise city glow; below 9,000 ft crisp vector streets take over. */
+const CITY_LIGHTS_FADE_FT: [number, number] = [9500, 3500];
+const STREET_LIGHTS_FADE_FT: [number, number] = [14000, 28000];
+const URBAN_BLOOM_FADE_FT: [number, number] = [26000, 40000];
 const POI_LAYERS = /^poi_/;
 /**
  * Seen from the cockpit at height, the map scales roads and village names up under the nose into
@@ -217,43 +376,59 @@ export interface FlightMap {
   destroy(): void;
   /** Number of frames MapLibre actually rendered (debug FPS). */
   renders(): number;
+  /** Latest sun-driven lighting state (shared with cabin window / HUD styling). */
+  lighting(): Lighting;
 }
 
 interface SceneState {
   sample: FlightSample | null;
+  aglM: number;
   view: { bearingDeg: number; pitchDeg: number };
   showPlane: boolean;
   showClouds: boolean;
   light: Lighting;
-  /** Unit vector towards the sun in the local frame (+X east, +Y up, −Z north). */
+  /** Clamped directional lighting vector (+X east, +Y up, −Z north; stays ≥ 8° for moonlight). */
   sunDir: THREE.Vector3;
+  /** True unclamped unit vector towards the sun for the solar disc and cloud scattering. */
+  trueSunDir: THREE.Vector3;
 }
 
 const PLANE_LAYER = 'skyfocus-plane';
 
-function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInterface {
+function planeLayer(
+  get: () => SceneState,
+  aircraft: AircraftId,
+  lengthM: number,
+): CustomLayerInterface {
   const scene = new THREE.Scene();
-  const ambient = new THREE.HemisphereLight(0xdfe9ff, 0x5a5a50, 2.2);
+  const ambient = new THREE.HemisphereLight(0xd8e8ff, 0x665e4d, 1.9);
   scene.add(ambient);
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+  const sun = new THREE.DirectionalLight(0xfff5e4, 2.6);
   sun.position.set(0.4, 1, 0.2);
   scene.add(sun);
+
+  const skyBackdrop = createSkyBackdrop();
+  scene.add(skyBackdrop.object);
+
+  const groundShadow = createGroundShadow();
+  scene.add(groundShadow.object);
+
   const airframe = new THREE.Group().add(buildPlane());
+  const defaultAnchors = {
+    leftTip: new THREE.Vector3(-18, -0.5, 1),
+    rightTip: new THREE.Vector3(18, -0.5, 1),
+    tail: new THREE.Vector3(0, 0.6, 23),
+    nose: new THREE.Vector3(0, 0, -18),
+    beacon: new THREE.Vector3(0, 2, 0),
+    engineY: -2,
+  };
   const lights = createNavLights();
-  lights.place({
-    leftTip: new THREE.Vector3(-18, -0.5, 1),
-    rightTip: new THREE.Vector3(18, -0.5, 1),
-    tail: new THREE.Vector3(0, 0.6, 23),
-    beacon: new THREE.Vector3(0, 2, 0),
-  });
+  lights.place(defaultAnchors);
   const contrails = createContrails();
-  contrails.place({
-    leftTip: new THREE.Vector3(-18, -0.5, 1),
-    rightTip: new THREE.Vector3(18, -0.5, 1),
-    tail: new THREE.Vector3(0, 0.6, 23),
-    beacon: new THREE.Vector3(0, 2, 0),
-  });
-  const plane = new THREE.Group().add(airframe, lights.object, contrails.object);
+  contrails.place(defaultAnchors);
+  // Contrails live in the scene (world-oriented local metres) so they curve gracefully in turns.
+  scene.add(contrails.object);
+  const plane = new THREE.Group().add(airframe, lights.object);
   plane.rotation.order = 'YXZ';
   scene.add(plane);
   let removed = false;
@@ -276,6 +451,7 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
   const tmp = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   let environment: THREE.Texture | null = null;
+  let envKey = '';
 
   return {
     id: PLANE_LAYER,
@@ -284,6 +460,8 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
     onAdd(map, gl) {
       renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1;
     },
     onRemove() {
       removed = true;
@@ -291,7 +469,10 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       clouds.dispose();
       lights.dispose();
       contrails.dispose();
+      groundShadow.dispose();
+      skyBackdrop.dispose();
       environment?.dispose();
+      environment = null;
       renderer?.dispose();
       renderer = null;
     },
@@ -302,34 +483,99 @@ function planeLayer(get: () => SceneState, aircraft: AircraftId): CustomLayerInt
       const mc = MercatorCoordinate.fromLngLat([s.lon, s.lat], s.altFt * FT);
       const k = mc.meterInMercatorCoordinateUnits();
       const rad = Math.PI / 180;
+      const timeSec = performance.now() / 1000;
       // Scene frame: metres around the aircraft, +X east, +Y up, −Z north.
       // Compose projection × model in float64 here; letting the GPU do it in float32 jitters at zoom 18+.
       model
         .makeTranslation(mc.x, mc.y, mc.z ?? 0)
         .scale(scale.set(k, -k, k))
         .multiply(tmp.makeRotationX(Math.PI / 2));
-      plane.rotation.set(s.pitchDeg * rad, -s.headingDeg * rad, -s.bankDeg * rad);
-      plane.visible = st.showPlane;
-      clouds.object.visible = st.showClouds;
-      clouds.tint(st.light.cloudTint);
-      lights.update(performance.now() / 1000, 1 - st.light.day, renderer.getPixelRatio());
-      sun.position.copy(st.sunDir);
-      sun.intensity = st.light.sunIntensity;
-      ambient.intensity = st.light.ambientIntensity;
-      const v = st.view;
-      const b = v.bearingDeg * rad;
-      const p = v.pitchDeg * rad;
-      toCamera.set(-Math.sin(b) * Math.sin(p), Math.cos(p), Math.cos(b) * Math.sin(p));
-      clouds.update(s.lat, s.lon, s.altFt * FT, toCamera);
-      contrails.update(s.altFt, st.light.cloudTint, toCamera);
       camera.projectionMatrix = m.fromArray(args.defaultProjectionData.mainMatrix).multiply(model);
       const [, , , w0, , , , w1, , , , w2, , , , w3] = m.elements;
       const toPlaneM = w3 / Math.hypot(w0, w1, w2);
       const pulled = pullNearPlane(m.elements, Math.max(0.3, 0.1 * toPlaneM));
+
+      plane.rotation.set(s.pitchDeg * rad, -s.headingDeg * rad, -s.bankDeg * rad);
+      plane.visible = st.showPlane;
+
+      const L = st.light;
+      sun.position.copy(st.sunDir);
+      sun.color.set(L.sunColor);
+      sun.intensity = L.sunIntensity;
+      ambient.color.set(L.ambientSkyColor);
+      ambient.groundColor.set(L.ambientGroundColor);
+      ambient.intensity = L.ambientIntensity;
+
+      const v = st.view;
+      const b = v.bearingDeg * rad;
+      const p = v.pitchDeg * rad;
+      toCamera.set(-Math.sin(b) * Math.sin(p), Math.cos(p), Math.cos(b) * Math.sin(p));
+
+      const pxRatio = renderer.getPixelRatio();
+      skyBackdrop.object.visible = st.showClouds;
+      if (st.showClouds) {
+        skyBackdrop.update(
+          st.trueSunDir,
+          L.sunColor,
+          L.sunGlowOpacity,
+          L.starOpacity,
+          L.dusk,
+          timeSec,
+          pxRatio,
+        );
+      }
+
+      if (st.showPlane) {
+        groundShadow.update(st.aglM, lengthM, s.headingDeg, st.sunDir, L.day);
+      } else {
+        groundShadow.object.visible = false;
+      }
+
+      lights.update(timeSec, 1 - L.day, pxRatio, s.altFt, toPlaneM);
+
+      clouds.object.visible = st.showClouds;
+      if (st.showClouds) {
+        clouds.setLight({
+          lit: L.cloudTint,
+          shadow: L.cloudShadowTint,
+          sunColor: L.sunColor,
+          fogColor: L.sky.fog,
+          sunDir: st.trueSunDir,
+          dusk: L.dusk,
+        });
+        clouds.update(s.lat, s.lon, s.altFt * FT, toCamera, toPlaneM);
+      }
+
+      if (st.showPlane) {
+        contrails.update(
+          {
+            lat: s.lat,
+            lon: s.lon,
+            altM: s.altFt * FT,
+            altFt: s.altFt,
+            headingDeg: s.headingDeg,
+            pitchDeg: s.pitchDeg,
+            bankDeg: s.bankDeg,
+          },
+          L.cloudTint,
+          toCamera,
+          timeSec,
+        );
+      } else {
+        contrails.object.visible = false;
+      }
+
       renderer.resetState();
-      // Built on the first frame, not in onAdd: MapLibre resets its GL state around render() only.
-      environment ??= scene.environment = skyEnvironment(renderer);
-      scene.environmentIntensity = 0.05 + 0.3 * st.light.day;
+      // Built/refreshed only when the sky bucket shifts noticeably (day/dusk/night); MapLibre resets
+      // its GL state around render() only.
+      const nextEnvKey = `${Math.round(L.day * 4)}:${Math.round(L.dusk * 4)}`;
+      if (!environment || nextEnvKey !== envKey) {
+        environment?.dispose();
+        environment = skyEnvironment(renderer, L.sky.sky, L.sky.horizon, L.ambientGroundColor);
+        scene.environment = environment;
+        envKey = nextEnvKey;
+      }
+      scene.environmentIntensity = 0.08 + 0.34 * L.day + 0.12 * L.dusk;
       // Our depths no longer match the map's. The near plane moves only when all of the map lies
       // beyond the aircraft (and the wing, from the window seat), so draw over it.
       if (pulled) renderer.clearDepth();
@@ -359,13 +605,27 @@ export function createFlightMap(
   let mapView: CamOpts | null = null;
   let shotIndex = -1;
   const lengthM = modelLengthM(opts.aircraft);
+  const initialSun = sunPosition(clockNow(), first.lat, first.lon);
+  const initAz = (initialSun.azimuthDeg * Math.PI) / 180;
+  const initElClamped = (Math.max(initialSun.altitudeDeg, 8) * Math.PI) / 180;
+  const initElTrue = (initialSun.altitudeDeg * Math.PI) / 180;
   const state: SceneState = {
     sample: first,
+    aglM: Math.max(0, first.altFt * FT),
     view: { bearingDeg: first.headingDeg, pitchDeg: CHASE.pitchDeg },
     showPlane: true,
     showClouds: true,
-    light: lightingFor(sunPosition(clockNow(), first.lat, first.lon).altitudeDeg),
-    sunDir: new THREE.Vector3(0.4, 1, 0.2).normalize(),
+    light: lightingFor(initialSun.altitudeDeg),
+    sunDir: new THREE.Vector3(
+      Math.sin(initAz) * Math.cos(initElClamped),
+      Math.sin(initElClamped),
+      -Math.cos(initAz) * Math.cos(initElClamped),
+    ),
+    trueSunDir: new THREE.Vector3(
+      Math.sin(initAz) * Math.cos(initElTrue),
+      Math.sin(initElTrue),
+      -Math.cos(initAz) * Math.cos(initElTrue),
+    ),
   };
   let lastLightUpdate = -Infinity;
   const paintCache = new Map<string, number | string>();
@@ -373,7 +633,7 @@ export function createFlightMap(
   const paint = (
     layer: string,
     prop: Parameters<MapLibreMap['setPaintProperty']>[1],
-    value: number,
+    value: number | string,
   ) => {
     const key = `${layer}|${prop}`;
     if (paintCache.get(key) === value || !map.getLayer(layer)) return;
@@ -384,6 +644,8 @@ export function createFlightMap(
   let poiLayers: string[] = [];
   let detailLayers: string[] = [];
   let detailShown = true;
+  let buildingsShown: boolean | null = null;
+  let nightVectorsShown = false;
   // LOD: far away the aircraft is a small icon (DOM marker, rotated with the map).
   const icon = document.createElement('div');
   icon.innerHTML =
@@ -459,12 +721,12 @@ export function createFlightMap(
           type: 'raster',
           tiles: [keepTiles(SATELLITE_TILES)],
           tileSize: 256,
-          maxzoom: 14,
+          maxzoom: 18,
         },
         'night-shade': { type: 'geojson', data: WORLD },
         'night-lights': {
           type: 'raster',
-          tiles: [CITY_LIGHTS_TILES],
+          tiles: [NIGHT_LIGHTS_TILES],
           tileSize: 256,
           maxzoom: 8,
         },
@@ -488,10 +750,8 @@ export function createFlightMap(
           .filter(keepLayer)
           .flatMap((l) =>
             l.id === SATELLITE_BEFORE
-              ? [satelliteBaseLayer, satelliteLayer, hillshadeLayer, l]
-              : l.id === NIGHT_BEFORE
-                ? [...nightLayers, l]
-                : [l],
+              ? [satelliteBaseLayer, satelliteLayer, hillshadeLayer, ...nightLayers, l]
+              : [l],
           ),
         {
           id: 'route-remaining',
@@ -513,13 +773,12 @@ export function createFlightMap(
       ],
     }),
   });
-  let satOpacity = NaN; // applied on the first ready frame, whatever the height
   const applyImagery = () =>
     ['satellite', 'satellite-base'].forEach((id) =>
       map.setLayoutProperty(id, 'visibility', imagery === 'satellite' ? 'visible' : 'none'),
     );
   map.on('style.load', () => {
-    map.addLayer(planeLayer(() => state, opts.aircraft));
+    map.addLayer(planeLayer(() => state, opts.aircraft, lengthM));
     poiLayers = map
       .getStyle()
       .layers.filter((l) => POI_LAYERS.test(l.id))
@@ -657,16 +916,8 @@ export function createFlightMap(
           map.setFilter(BUILDINGS, buildingFilter);
         }
       }
-      // The chase camera is always ~110 m away (zoom ~18), so fade by height, not zoom.
       const aglM = s.altFt * FT - (ground ?? 0);
-      const opacity = Math.round(Math.max(0.5, Math.min(1, 0.5 + aglM / 1200)) * 20) / 20;
-      if (ready && opacity !== satOpacity) {
-        satOpacity = opacity;
-        map.setPaintProperty('satellite', 'raster-opacity', opacity);
-        // Near the ground the sharp layer is see-through on purpose (runways, taxi lines below); the
-        // blurred base would wash that out, so it comes in only from ~600 m up.
-        map.setPaintProperty('satellite-base', 'raster-opacity', (opacity - 0.5) * 2);
-      }
+      state.aglM = aglM;
       if (ready) {
         // Cruise is a clean globe: buildings and POI labels fade out with height (§4.2).
         const aglFt = aglM / FT;
@@ -675,19 +926,45 @@ export function createFlightMap(
           q(1 - Math.max(0, Math.min(1, (aglFt - a) / (b - a))));
         const bld = fade(BUILDINGS_FADE_FT);
         paint(BUILDINGS, 'fill-extrusion-opacity', bld * 0.8);
-        if (map.getLayer(BUILDINGS))
-          map.setLayoutProperty(BUILDINGS, 'visibility', bld > 0 ? 'visible' : 'none');
+        const showBld = bld > 0;
+        if (showBld !== buildingsShown && map.getLayer(BUILDINGS)) {
+          buildingsShown = showBld;
+          map.setLayoutProperty(BUILDINGS, 'visibility', showBld ? 'visible' : 'none');
+        }
         // From the cockpit the painted route widens into a band under the nose; the route bar shows it.
         paint('route-remaining', 'line-opacity', mode === 'cockpit' ? 0 : 1);
         const poi = fade(POI_FADE_FT);
-        paint(
-          'night-lights',
-          'raster-opacity',
-          q(state.light.cityLightsOpacity * fade(CITY_LIGHTS_FADE_FT)),
-        );
+        const nightGlow = Math.max(0, Math.min(1, state.light.cityLightsOpacity / 0.9));
+        paint('night-lights', 'raster-opacity', q(nightGlow * 0.95 * fade(CITY_LIGHTS_FADE_FT)));
+
+        const showNightVec = nightGlow > 0.02;
+        if (showNightVec !== nightVectorsShown) {
+          nightVectorsShown = showNightVec;
+          for (const id of NIGHT_VECTOR_IDS) {
+            if (map.getLayer(id))
+              map.setLayoutProperty(id, 'visibility', showNightVec ? 'visible' : 'none');
+          }
+        }
+        if (showNightVec) {
+          const streetFade = fade(STREET_LIGHTS_FADE_FT);
+          const urbanFade = fade(URBAN_BLOOM_FADE_FT);
+          paint('night-urban-bloom', 'fill-opacity', q(nightGlow * 0.14 * urbanFade));
+          paint('night-street-glow', 'line-opacity', q(nightGlow * 0.45 * streetFade));
+          paint('night-street-core', 'line-opacity', q(nightGlow * 0.72 * streetFade));
+          paint('night-highway-glow', 'line-opacity', q(nightGlow * 0.72));
+          paint('night-highway-core', 'line-opacity', q(nightGlow * 0.96));
+          paint('night-apron-glow', 'fill-opacity', q(nightGlow * 0.18 * urbanFade));
+          paint('night-taxiway-glow', 'line-opacity', q(nightGlow * 0.6 * streetFade));
+          paint('night-taxiway-core', 'line-opacity', q(nightGlow * 0.9 * streetFade));
+          paint('night-runway-glow', 'line-opacity', q(nightGlow * 0.85 * urbanFade));
+          paint('night-runway-centerline', 'line-opacity', q(nightGlow * urbanFade));
+        }
+
+        // Fade daytime POI shop/clinic icons at night so they do not clash with the night city glow.
+        const poiEffective = q(poi * (0.1 + 0.9 * state.light.day));
         for (const id of poiLayers) {
-          paint(id, 'text-opacity', poi);
-          paint(id, 'icon-opacity', poi);
+          paint(id, 'text-opacity', poiEffective);
+          paint(id, 'icon-opacity', poiEffective);
         }
         const detail = mode !== 'cockpit' || aglFt < COCKPIT_DETAIL_FT;
         if (detail !== detailShown) {
@@ -703,19 +980,28 @@ export function createFlightMap(
         state.light = L;
         const az = (sp.azimuthDeg * Math.PI) / 180;
         const el = (Math.max(sp.altitudeDeg, 8) * Math.PI) / 180; // moonlight-ish from above at night
+        const trueEl = (sp.altitudeDeg * Math.PI) / 180;
         state.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+        state.trueSunDir.set(
+          Math.sin(az) * Math.cos(trueEl),
+          Math.sin(trueEl),
+          -Math.cos(az) * Math.cos(trueEl),
+        );
         paint('satellite', 'raster-brightness-max', q(L.satelliteBrightness));
         paint('satellite-base', 'raster-brightness-max', q(L.satelliteBrightness));
         paint('night-shade', 'fill-opacity', q(L.shadeOpacity));
+        paint('night-shade', 'fill-color', L.shadeColor);
         paint('hillshade', 'hillshade-exaggeration', q(0.5 * L.day));
-        paint(
-          'hillshade',
-          'hillshade-illumination-direction',
-          (Math.round(sp.azimuthDeg / 5) * 5) % 360,
+        const sunAz5 = (Math.round(sp.azimuthDeg / 5) * 5 + 360) % 360;
+        paint('hillshade', 'hillshade-illumination-direction', sunAz5);
+        const sunPolar5 = Math.max(
+          15,
+          Math.min(82, Math.round((90 - Math.max(8, sp.altitudeDeg)) / 5) * 5),
         );
-        if (paintCache.get('light') !== L.buildingLight) {
-          paintCache.set('light', L.buildingLight);
-          map.setLight({ color: L.buildingLight });
+        const lightKey = `${L.buildingLight}|${sunAz5}|${sunPolar5}`;
+        if (paintCache.get('light') !== lightKey) {
+          paintCache.set('light', lightKey);
+          map.setLight({ color: L.buildingLight, position: [1.5, sunAz5, sunPolar5] });
         }
         const sky = JSON.stringify(L.sky);
         if (paintCache.get('sky') !== sky) {
@@ -763,5 +1049,6 @@ export function createFlightMap(
       map.remove();
     },
     renders: () => renders,
+    lighting: () => state.light,
   };
 }
